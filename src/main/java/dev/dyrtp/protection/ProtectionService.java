@@ -37,7 +37,11 @@ public class ProtectionService {
     }
 
     private final DyRTP plugin;
-    private final List<ProtectionHook> hooks = new ArrayList<>();
+    /**
+     * Replaced as a whole on reload, never changed in place: on Folia searches read it from region threads while a
+     * reload builds the next list, and an in-place clear() could fail or empty a running search.
+     */
+    private volatile List<ProtectionHook> hooks = List.of();
 
     public ProtectionService(DyRTP plugin) {
         this.plugin = plugin;
@@ -45,7 +49,7 @@ public class ProtectionService {
     }
 
     public void reload() {
-        hooks.clear();
+        List<ProtectionHook> hooks = new ArrayList<>();
         hooks.add(new DyClaimHook(plugin));
         hooks.add(new WorldGuardHook(plugin));
         hooks.add(new GriefPreventionHook(plugin));
@@ -72,7 +76,8 @@ public class ProtectionService {
         hooks.add(new CommonReflectionHook(plugin, "SuperiorSkyblock2", "SuperiorSkyblock2"));
         hooks.add(new CommonReflectionHook(plugin, "ClaimChunk", "ClaimChunk"));
         hooks.add(new CommonReflectionHook(plugin, "GriefPreventionFlags", "GriefPreventionFlags"));
-        loadConfiguredHooks();
+        loadConfiguredHooks(hooks);
+        this.hooks = List.copyOf(hooks);
     }
 
     public boolean isLocationProtected(Location location) {
@@ -111,7 +116,7 @@ public class ProtectionService {
         return plugin.getConfig().getBoolean("protection.hooks." + hook.id(), true);
     }
 
-    private void loadConfiguredHooks() {
+    private void loadConfiguredHooks(List<ProtectionHook> hooks) {
         if (!plugin.getConfig().getBoolean("protection.custom-reflection-hooks.enabled", false)) {
             return;
         }

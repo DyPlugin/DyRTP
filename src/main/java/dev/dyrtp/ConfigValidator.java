@@ -35,6 +35,17 @@ final class ConfigValidator {
         bounded(config, "rtp.safety.avoid-players-radius", 0, 512);
         bounded(config, "back.expire-seconds", 0, 86400);
         bounded(config, "back.cooldown-seconds", 0, 86400);
+        bounded(config, "rtp.search.columns-per-chunk", 1, 16);
+        bounded(config, "rtp.search.remember-unsafe-chunks", 0, 100000);
+        bounded(config, "daily-limit.uses", 1, 100000);
+        bounded(config, "landing-protection.seconds", 1, 300);
+        bounded(config, "arrival-effects.particles.count", 0, 500);
+        oneOf(config, "warmup.countdown.bossbar-color", Set.of("PINK", "BLUE", "RED", "GREEN", "YELLOW", "PURPLE", "WHITE"));
+        oneOf(config, "warmup.countdown.bossbar-style", Set.of("SOLID", "SEGMENTED_6", "SEGMENTED_10", "SEGMENTED_12", "SEGMENTED_20"));
+        stringList(config, "arrival-effects.potions");
+        for (String line : config.getStringList("arrival-effects.potions")) {
+            if (!dev.dyrtp.rtp.ArrivalEffects.valid(line)) invalid("arrival-effects.potions", "expected NAME:seconds or NAME:seconds:amplifier, got '" + line + "'");
+        }
         for (String preset : Set.of("near", "far")) {
             String path = "distance-presets." + preset;
             bounded(config, path + ".min-radius", 0, 29999983);
@@ -66,7 +77,10 @@ final class ConfigValidator {
             Object value = config.get(key);
             if (key.endsWith(".enabled") || key.endsWith(".ignore-cooldown") || key.endsWith(".ignore-economy")
                     || key.equals("group.member-cooldown") || key.equals("integrations.dyhomes.sethome-hint")
-                    || key.equals("portals.skip-warmup") || key.equals("after-teleport-commands.first-rtp-only")) {
+                    || key.equals("portals.skip-warmup") || key.equals("after-teleport-commands.first-rtp-only")
+                    || key.equals("cooldown.notify-when-ready") || key.equals("landing-protection.end-on-attack")
+                    || key.equals("rtp.search.urgent-chunks") || key.equals("warmup.countdown.title")
+                    || key.equals("warmup.countdown.actionbar") || key.equals("warmup.countdown.bossbar")) {
                 if (!(value instanceof Boolean)) invalid(key, "expected true or false");
             }
         }
@@ -104,6 +118,13 @@ final class ConfigValidator {
         if (!(value instanceof Number number) || !Double.isFinite(number.doubleValue())
                 || number.doubleValue() != number.intValue() || number.longValue() < min || number.longValue() > max)
             invalid(path, "expected an integer between " + min + " and " + max);
+    }
+
+    private static void oneOf(FileConfiguration config, String path, Set<String> allowed) {
+        if (!config.contains(path)) return;
+        Object value = config.get(path);
+        if (!(value instanceof String text) || !allowed.contains(text.toUpperCase(java.util.Locale.ROOT)))
+            invalid(path, "expected one of " + new java.util.TreeSet<>(allowed));
     }
 
     private static void invalid(String path, String reason) { throw new IllegalArgumentException(path + ": " + reason); }

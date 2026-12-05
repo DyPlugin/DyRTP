@@ -39,6 +39,12 @@ public final class RankRules {
         return highest.isPresent() ? (int) Math.min(30_000_000L, highest.getAsLong()) : 0;
     }
 
+    /** Random teleports per day from dyrtp.limit.<uses>; the highest one wins, otherwise the configured number. */
+    public int dailyLimit(Player player, int base) {
+        OptionalLong rank = highest(player, "dyrtp.limit.");
+        return rank.isPresent() ? (int) Math.min(Integer.MAX_VALUE, rank.getAsLong()) : base;
+    }
+
     public double price(Player player, double base) {
         if (!plugin.getConfig().getBoolean("economy.permission-prices", true)) return base;
         OptionalLong rank = lowest(player, "dyrtp.price.");

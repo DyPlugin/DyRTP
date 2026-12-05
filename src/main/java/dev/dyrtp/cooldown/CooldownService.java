@@ -37,6 +37,9 @@ public class CooldownService {
             return;
         }
         int seconds = ranks.cooldownSeconds(player, world);
+        long now = System.currentTimeMillis();
+        // Expired cooldowns were never removed before; forget them now and then so the map stays small.
+        if (cooldowns.size() >= 512) cooldowns.values().removeIf(expiresAt -> expiresAt <= now);
         cooldowns.put(key(player.getUniqueId(), world), System.currentTimeMillis() + seconds * 1000L);
     }
 

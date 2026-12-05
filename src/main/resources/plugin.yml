@@ -89,6 +89,9 @@ permissions:
   dyrtp.bypass.economy:
     description: Bypass RTP cost.
     default: op
+  dyrtp.bypass.limit:
+    description: Bypass the daily RTP limit.
+    default: op
   dyrtp.world.*:
     description: Choose any world allowed by world-selection with /rtp world <world>. Use dyrtp.world.<world> for single worlds.
     default: true

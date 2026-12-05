@@ -108,6 +108,26 @@ class LocationFinderTest {
         }
         public void close() { loaders.close(); bukkit.close(); }
     }
+    @Test void foliaFinalCheckLoadsTheDestinationChunkBeforeCheckingIt() {
+        try (BoundedFixture f = new BoundedFixture()) {
+            dev.dyrtp.platform.Scheduler regions = mock(dev.dyrtp.platform.Scheduler.class);
+            when(f.plugin.scheduler()).thenReturn(regions);
+            java.util.concurrent.atomic.AtomicBoolean loaded = new java.util.concurrent.atomic.AtomicBoolean();
+            when(f.world.isChunkLoaded(2, 2)).thenAnswer(call -> loaded.get());
+            when(regions.supplyAt(any(), any())).thenAnswer(call ->
+                    CompletableFuture.completedFuture(((java.util.function.Supplier<?>) call.getArgument(1)).get()));
+            Location target = new Location(f.world, 40.5, 64, 40.5);
+            CompletableFuture<Boolean> check = f.finder.checkLoaded(target, null);
+            verify(f.loaders.constructed().get(0)).load(f.world, 2, 2);
+            verify(regions, never()).supplyAt(any(), any());
+            assertFalse(check.isDone(), "the check waits until the unloaded destination chunk is loaded again");
+            loaded.set(true);
+            f.chunk.complete(mock(Chunk.class));
+            verify(regions).supplyAt(eq(target), any());
+            verify(f.world).isChunkLoaded(2, 2);
+            assertTrue(check.isDone());
+        }
+    }
     @Test void finalValidationRejectsDisabledWorldBeforeAccessingTerrain() {
         DyRTP plugin = dev.dyrtp.TestPlugins.plugin();
         YamlConfiguration config = new YamlConfiguration();

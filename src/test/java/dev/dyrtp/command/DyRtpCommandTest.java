@@ -126,7 +126,7 @@ class DyRtpCommandTest {
         DyRTP plugin = dev.dyrtp.TestPlugins.plugin();
         when(plugin.getConfig()).thenReturn(new YamlConfiguration());
         DyRtpCommand executor = new DyRtpCommand(plugin, messages, null, null, null);
-        assertEquals(java.util.List.of("yardım", "dil", "reddet", "ışınlan", "onayla", "admin"),
+        assertEquals(java.util.List.of("yardım", "dil", "reddet", "ışınlan", "onayla", "bilgi", "admin"),
                 executor.onTabComplete(player, command, "dyrtp", new String[]{""}));
         assertEquals(java.util.List.of("oto", "en", "tr", "de", "es", "ru"),
                 executor.onTabComplete(player, command, "dyrtp", new String[]{"dil", ""}));
@@ -206,7 +206,7 @@ class DyRtpCommandTest {
         when(sender.hasPermission("dyrtp.admin")).thenReturn(true);
         assertTrue(executor.onTabComplete(sender, command, "dyra", new String[]{""}).contains("reload"));
         executor.onCommand(sender, command, "dyra", new String[]{});
-        verify(messages).getList(sender, "admin.help-v6");
+        verify(messages).getList(sender, "admin.help-v7");
     }
     @Test void helpOmitsItsOwnCommandLine() {
         Command command = mock(Command.class);

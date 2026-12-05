@@ -55,7 +55,12 @@ public class RtpService {
     // Bukkit tickets belong to a plugin, so simultaneous warmups sharing a chunk
     // must release the ticket only when the last request finishes.
     private final Map<DestinationChunk, Integer> warmupChunks = new HashMap<>();
-    private long lifecycleRevision;
+    /** Read from entity threads on Folia (automatic RTP callbacks), changed on reload. */
+    private volatile long lifecycleRevision;
+    private final LandingProtection landing;
+    private final DailyLimit daily;
+    /** The "you can RTP again" reminder waiting for each player, for cooldown.notify-when-ready. */
+    private final Map<UUID, Scheduler.Task> readyReminders = new ConcurrentHashMap<>();
 
     public RtpService(DyRTP plugin, MessageService messages, EconomyService economy, ProtectionService protection) {
         this.plugin = plugin;
@@ -66,6 +71,29 @@ public class RtpService {
         this.locationFinder = new LocationFinder(plugin, protection);
         this.queue = new LocationQueue(plugin, locationFinder);
         this.groups = new GroupService(plugin);
+        this.landing = new LandingProtection(plugin);
+        this.daily = new DailyLimit(plugin, ranks);
+    }
+
+    public LandingProtection landing() {
+        return landing;
+    }
+
+    public DailyLimit daily() {
+        return daily;
+    }
+
+    /** Chunks remembered as unsafe terrain, for /dyrtp admin status; null when unknown. */
+    public UnsafeChunkMemory searchMemory() {
+        return locationFinder.memory();
+    }
+
+    /** Nearest and farthest distance /rtp would search for this player, or null when RTP is not allowed here. */
+    public int[] distanceRange(Player player) {
+        World world = destinationWorld(player);
+        if (world == null) return null;
+        WorldProfile profile = WorldProfile.load(plugin, world).withMaxRadius(ranks.maxRadius(player));
+        return new int[]{profile.minRadius(), profile.maxRadius()};
     }
 
     public LocationQueue queue() {
@@ -80,6 +108,7 @@ public class RtpService {
         cancelAll();
         queue.clear();
         groups.clear();
+        locationFinder.clearMemory();
         queue.start();
     }
 
@@ -155,6 +184,11 @@ public class RtpService {
                 sendRtp(player, "rtp.cooldown", Map.of("{time}", formatTime(player, remaining)));
                 return;
             }
+        }
+        if (DailyLimit.counts(cause) && daily.applies(player) && daily.remaining(player) <= 0) {
+            sendRtp(player, "rtp.daily-limit", Map.of("{limit}", String.valueOf(daily.limit(player)),
+                    "{time}", formatTime(player, daily.secondsUntilReset())));
+            return;
         }
 
         double quotedCost = costApplies(player, cause, world) ? economy.cost(player, world) : 0;
@@ -254,7 +288,8 @@ public class RtpService {
         Request request = active.remove(player.getUniqueId());
         if (request != null) {
             if (request.search != null) request.search.cancel(false);
-            clearBlindness(request);
+            stopDisplay(request);
+            clearBlindnessSafely(request);
             refund(request);
             releaseDestination(request);
         }
@@ -296,8 +331,13 @@ public class RtpService {
         Player player = request.player;
         int seconds = Math.max(1, plugin.getConfig().getInt("warmup.seconds", 3));
         sendRtp(player, "rtp.warmup", Map.of("{seconds}", String.valueOf(seconds)));
-        showTitle(player, "rtp.warmup-title-v2", "rtp.warmup-subtitle-v2", Map.of());
+        WarmupDisplay display = WarmupDisplay.enabled(plugin) ? new WarmupDisplay(plugin, messages, player, seconds) : null;
+        if (display == null || !display.showsTitle()) showTitle(player, "rtp.warmup-title-v2", "rtp.warmup-subtitle-v2", Map.of());
         playSound(player, "feedback.sounds.warmup");
+        if (display != null) {
+            request.display = display;
+            display.start();
+        }
 
         if (plugin.getConfig().getBoolean("feedback.effects.blindness.enabled", false)
                 && !player.hasPotionEffect(PotionEffectType.BLINDNESS)) {
@@ -313,6 +353,7 @@ public class RtpService {
         Scheduler.Task task = plugin.scheduler().runLater(player, () -> {
             if (!current(request)) return;
             pending.remove(player.getUniqueId());
+            stopDisplay(request);
             clearBlindness(request);
             finishTeleport(request, location, attempts, world, cause);
         }, seconds * 20L);
@@ -372,6 +413,13 @@ public class RtpService {
                 cancelSilently(player);
                 return;
             }
+            if (result != null && result.busy()) {
+                // Too many searches at once is not a failed search: say so instead of "no safe place after 0 attempts".
+                cancelSilently(player);
+                sendRtp(player, "rtp.busy");
+                playSound(player, "feedback.sounds.failed");
+                return;
+            }
             if (error != null || result == null || result.location() == null) {
                 if (retryLive(request, world, cause)) return;
                 fail(request, result != null ? result.attempts() : 0);
@@ -413,8 +461,9 @@ public class RtpService {
             return;
         }
         if (Scheduler.FOLIA) {
-            // The destination belongs to another region: check it there, then continue on the player's thread.
-            plugin.scheduler().supplyAt(target, () -> locationFinder.isSafeNow(target, request.origin))
+            // The destination belongs to another region: load it again (no ticket is kept on Folia during the warmup),
+            // check it there, then continue on the player's thread.
+            locationFinder.checkLoaded(target, request.origin)
                     .whenComplete((safe, failure) -> plugin.scheduler().runFor(player, () -> {
                         if (!current(request)) return;
                         if (failure != null || !Boolean.TRUE.equals(safe) || !eligible(request)) {
@@ -502,8 +551,11 @@ public class RtpService {
                 request.withdrawal = null; // Completed payment must never be refunded by later cleanup.
                 target = player.getLocation().clone();
                 if (!cause.ignoreCooldown(plugin)) {
-                    cooldownService.start(player, target.getWorld() != null ? target.getWorld() : world);
+                    World cooldownWorld = target.getWorld() != null ? target.getWorld() : world;
+                    cooldownService.start(player, cooldownWorld);
+                    scheduleReadyReminder(player, cooldownWorld);
                 }
+                if (DailyLimit.counts(cause)) daily.count(player);
                 if (cause == RtpCause.FIRST_JOIN && plugin.getConfig().getBoolean("first-join-rtp.set-as-respawn", false)) {
                     player.setBedSpawnLocation(target, true);
                 }
@@ -516,6 +568,9 @@ public class RtpService {
                 showTitle(player, "rtp.success-title", "rtp.success-subtitle-v2", placeholders);
                 sendActionbar(player, messages.get(player, "rtp.success-location-v2", placeholders));
                 playSound(player, "feedback.sounds.success");
+                int protectedSeconds = landing.protect(player);
+                if (protectedSeconds > 0) sendRtp(player, "rtp.landing-protected", Map.of("{seconds}", String.valueOf(protectedSeconds)));
+                ArrivalEffects.apply(plugin, player);
                 Bukkit.getPluginManager().callEvent(new DyRtpPostTeleportEvent(player, cause, target));
                 if (cause == RtpCause.COMMAND) teleportGroup(request, target, world);
                 sethomeHint(player);
@@ -537,28 +592,78 @@ public class RtpService {
         groups.used(leader.getUniqueId());
         double maxDistance = Math.max(1, plugin.getConfig().getDouble("group.max-distance", 32));
         Location origin = request.origin.clone();
+        // The leader hears how many members really arrived, once every member was handled on their own thread.
+        java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(members.size());
+        java.util.concurrent.atomic.AtomicInteger arrived = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable handled = () -> {
+            if (left.decrementAndGet() != 0 || arrived.get() == 0) return;
+            plugin.scheduler().runFor(leader, () -> {
+                if (leader.isOnline()) sendRtp(leader, "rtp.group-brought", Map.of("{count}", String.valueOf(arrived.get())));
+            });
+        };
         for (UUID id : members) {
             Player member = Bukkit.getPlayer(id);
-            if (member == null) continue;
+            if (member == null) {
+                handled.run();
+                continue;
+            }
             plugin.scheduler().runFor(member, () -> {
-                if (!member.isOnline() || member.isDead() || active.containsKey(id) || teleporting.containsKey(id)) return;
+                if (!member.isOnline() || member.isDead() || active.containsKey(id) || teleporting.containsKey(id)) {
+                    handled.run();
+                    return;
+                }
                 Location at = member.getLocation();
                 if (!origin.getWorld().equals(at.getWorld()) || at.distanceSquared(origin) > maxDistance * maxDistance) {
                     sendRtp(member, "rtp.group-too-far", Map.of("{leader}", leader.getName()));
+                    handled.run();
                     return;
                 }
                 Location spot = target.clone();
                 spot.setYaw(at.getYaw());
                 spot.setPitch(at.getPitch());
                 plugin.scheduler().teleport(member, spot).whenComplete((done, failure) -> plugin.scheduler().runFor(member, () -> {
-                    if (failure != null || !Boolean.TRUE.equals(done)) return;
-                    if (plugin.getConfig().getBoolean("group.member-cooldown", true)) cooldownService.start(member, world);
-                    sendRtp(member, "rtp.group-arrived", Map.of("{leader}", leader.getName()));
-                    playSound(member, "feedback.sounds.success");
+                    if (failure == null && Boolean.TRUE.equals(done)) {
+                        if (plugin.getConfig().getBoolean("group.member-cooldown", true)) cooldownService.start(member, world);
+                        sendRtp(member, "rtp.group-arrived", Map.of("{leader}", leader.getName()));
+                        playSound(member, "feedback.sounds.success");
+                        arrived.incrementAndGet();
+                    }
+                    handled.run();
                 }));
             });
         }
-        sendRtp(leader, "rtp.group-brought", Map.of("{count}", String.valueOf(members.size())));
+    }
+
+    /** With cooldown.notify-when-ready, tells the player when the cooldown that just started is over. */
+    private void scheduleReadyReminder(Player player, World world) {
+        UUID id = player.getUniqueId();
+        Scheduler.Task previous = readyReminders.remove(id);
+        if (previous != null) previous.cancel();
+        if (!plugin.getConfig().getBoolean("cooldown.notify-when-ready", false)) return;
+        long seconds = cooldownService.remainingSeconds(player, world);
+        if (seconds <= 0) return;
+        remindLater(player, world, seconds);
+    }
+
+    private void remindLater(Player player, World world, long seconds) {
+        UUID id = player.getUniqueId();
+        Scheduler.Task[] own = new Scheduler.Task[1];
+        own[0] = plugin.scheduler().runLater(player, () -> {
+            if (!readyReminders.remove(id, own[0]) || !player.isOnline() || !plugin.isEnabled()) return;
+            long left = cooldownService.remainingSeconds(player, world);
+            if (left > 0) {
+                remindLater(player, world, left);
+                return;
+            }
+            sendRtp(player, "rtp.cooldown-ready");
+            playSound(player, "feedback.sounds.ready");
+        }, Math.min(Integer.MAX_VALUE, seconds * 20L + 2L));
+        if (own[0] != null) readyReminders.put(id, own[0]);
+    }
+
+    /** True while a cooldown reminder is waiting for the player, for tests. */
+    boolean hasReadyReminder(Player player) {
+        return readyReminders.containsKey(player.getUniqueId());
     }
 
     /** Statistics, the /rtp back point and the configured after-teleport commands of a successful RTP. */
@@ -636,6 +741,9 @@ public class RtpService {
 
     /** Drops per-player memory that only matters while the player is online. */
     public void forgetPlayer(Player player) {
+        Scheduler.Task reminder = readyReminders.remove(player.getUniqueId());
+        if (reminder != null) reminder.cancel();
+        landing.end(player.getUniqueId());
         returns.remove(player.getUniqueId());
         lastBack.remove(player.getUniqueId());
         confirmationPresets.remove(player.getUniqueId());
@@ -734,15 +842,46 @@ public class RtpService {
     }
 
     private void clearBlindness(Request request) {
-        if (request.blindness == null) return;
-        PotionEffect current = request.player.getPotionEffect(PotionEffectType.BLINDNESS);
         PotionEffect own = request.blindness;
-        int expected = own.getDuration() - (request.player.getTicksLived() - request.blindnessAppliedAt);
+        request.blindness = null;
+        if (own != null) clearBlindness(request.player, own, request.blindnessAppliedAt);
+    }
+
+    private static void clearBlindness(Player player, PotionEffect own, int appliedAt) {
+        PotionEffect current = player.getPotionEffect(PotionEffectType.BLINDNESS);
+        int expected = own.getDuration() - (player.getTicksLived() - appliedAt);
         if (current != null && current.getAmplifier() == own.getAmplifier() && current.isAmbient() == own.isAmbient()
                 && current.hasParticles() == own.hasParticles() && current.hasIcon() == own.hasIcon()
                 && Math.abs(current.getDuration() - expected) <= 1)
-            request.player.removePotionEffect(PotionEffectType.BLINDNESS);
+            player.removePotionEffect(PotionEffectType.BLINDNESS);
+    }
+
+    /**
+     * cancelSilently runs on any thread: a reload or an admin setting change cancels every player's warmup from the
+     * thread of whoever typed the command. On Folia another player's effects may only be touched on that player's own
+     * thread, so the blindness is removed there.
+     */
+    private void clearBlindnessSafely(Request request) {
+        if (!Scheduler.FOLIA) {
+            clearBlindness(request);
+            return;
+        }
+        PotionEffect own = request.blindness;
         request.blindness = null;
+        if (own == null || !plugin.isEnabled()) return;
+        Player player = request.player;
+        int appliedAt = request.blindnessAppliedAt;
+        try {
+            plugin.scheduler().runFor(player, () -> clearBlindness(player, own, appliedAt));
+        } catch (RuntimeException schedulerUnavailable) {
+            // The effect runs out by itself a moment later.
+        }
+    }
+
+    private static void stopDisplay(Request request) {
+        WarmupDisplay display = request.display;
+        request.display = null;
+        if (display != null) display.stop();
     }
 
     /** First-join and death RTP can send players to a configured world, for example the survival world. */
@@ -879,19 +1018,21 @@ public class RtpService {
     }
 
     private static final class Request {
-        private DestinationChunk destinationChunk;
+        private volatile DestinationChunk destinationChunk;
         private final Player player;
         private final RtpCause cause;
         private final double cost;
         private final boolean refundOnFailure;
         private final Location origin;
-        private CompletableFuture<LocationFinder.SearchResult> search;
-        private EconomyService.Withdrawal withdrawal;
-        private String biome;
-        private DistancePreset preset;
+        // Set and read on different threads on Folia (player, global, region): volatile for visibility.
+        private volatile CompletableFuture<LocationFinder.SearchResult> search;
+        private volatile EconomyService.Withdrawal withdrawal;
+        private volatile String biome;
+        private volatile DistancePreset preset;
         private volatile boolean fromQueue;
-        private PotionEffect blindness;
-        private int blindnessAppliedAt;
+        private volatile PotionEffect blindness;
+        private volatile int blindnessAppliedAt;
+        private volatile WarmupDisplay display;
 
         private Request(Player player, RtpCause cause, double cost, boolean refundOnFailure) {
             this.player = player;

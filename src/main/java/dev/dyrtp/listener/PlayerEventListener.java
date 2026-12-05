@@ -9,6 +9,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -114,6 +115,24 @@ public class PlayerEventListener implements Listener {
                 && plugin.getConfig().getBoolean("warmup.cancel-on-damage", true)) {
             rtpService.cancelForDamage(player);
         }
+    }
+
+    /** Landing protection: no damage for a few seconds after an RTP. Almost always nobody is protected. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onLandingDamage(EntityDamageEvent event) {
+        if (rtpService.landing().isEmpty() || !(event.getEntity() instanceof Player player)) return;
+        if (rtpService.landing().isProtected(player.getUniqueId())) event.setCancelled(true);
+    }
+
+    /** A protected player who attacks something loses the protection when landing-protection.end-on-attack is on. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onLandingAttack(EntityDamageByEntityEvent event) {
+        if (rtpService.landing().isEmpty()) return;
+        Player attacker = event.getDamager() instanceof Player player ? player
+                : event.getDamager() instanceof org.bukkit.entity.Projectile projectile
+                        && projectile.getShooter() instanceof Player shooter ? shooter : null;
+        if (attacker == null || attacker.equals(event.getEntity()) || !rtpService.landing().endOnAttack()) return;
+        if (rtpService.landing().end(attacker.getUniqueId())) plugin.getMessages().send(attacker, "rtp.landing-protection-lost");
     }
 
     @EventHandler

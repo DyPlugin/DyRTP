@@ -70,6 +70,23 @@ public class PlayerDataStore {
         return count;
     }
 
+    /** Random teleports a player used on the given day (yyyy-MM-dd); another day counts as 0. */
+    public synchronized int dailyUses(UUID uuid, String day) {
+        String path = "players." + uuid + ".daily";
+        if (!day.equals(data.getString(path + ".day"))) return 0;
+        return Math.max(0, data.getInt(path + ".uses", 0));
+    }
+
+    /** Counts one use on the given day and returns the day's new total; written in the background. */
+    public synchronized int addDailyUse(UUID uuid, String day) {
+        int uses = dailyUses(uuid, day) + 1;
+        String path = "players." + uuid + ".daily";
+        data.set(path + ".day", day);
+        data.set(path + ".uses", uses);
+        saveSoon();
+        return uses;
+    }
+
     private void saveSoon() {
         if (!plugin.isEnabled() || !saveQueued.compareAndSet(false, true)) return;
         try {

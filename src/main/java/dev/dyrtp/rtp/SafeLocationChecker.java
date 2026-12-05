@@ -15,6 +15,13 @@ public class SafeLocationChecker {
     /** The eight directions checked around a landing spot, scaled by the configured radius. */
     private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
+    /**
+     * Per material: 0 not known yet, 1 its block data can never be waterlogged, 2 it can. getBlockData() copies the
+     * block's state on every call, so it is only asked for kinds that can hold water (stairs, slabs, fences...).
+     * Benign races: two threads may both work out the same answer.
+     */
+    private static final byte[] WATERLOGGABLE = new byte[Material.values().length];
+
     private static java.util.Set<Material> materials(java.util.function.Predicate<String> test) {
         java.util.Set<Material> out = java.util.EnumSet.noneOf(Material.class);
         for (Material material : Material.values()) if (test.test(material.name())) out.add(material);
@@ -95,16 +102,35 @@ public class SafeLocationChecker {
         return safe;
     }
 
+    /**
+     * Scans the column upwards with a sliding window: every block is fetched once instead of three times, and the full
+     * landing check only runs where solid ground has two free blocks above it.
+     */
     private Location findNether(WorldProfile profile, SafetyRules rules, int x, int z) {
         World world = profile.world();
-        for (int y = profile.minY() + 1; y <= profile.maxY() - 1; y++) {
-            Block ground = world.getBlockAt(x, y - 1, z);
-            Location safe = validLanding(profile, rules, ground);
-            if (safe != null) {
-                return safe;
+        int first = profile.minY() + 1;
+        int last = profile.maxY() - 1;
+        if (first > last) return null;
+        Block ground = world.getBlockAt(x, first - 1, z);
+        Block feet = world.getBlockAt(x, first, z);
+        for (int y = first; y <= last; y++) {
+            Block head = world.getBlockAt(x, y + 1, z);
+            if (ground != null && feet != null && head != null && quickOpen(feet) && quickOpen(head)) {
+                Location safe = validLanding(profile, rules, ground);
+                if (safe != null) {
+                    return safe;
+                }
             }
+            ground = feet;
+            feet = head;
         }
         return null;
+    }
+
+    /** A cheap first look: air or passable. The full rules are applied by validLanding. */
+    private static boolean quickOpen(Block block) {
+        Material material = block.getType();
+        return material == null || material.isAir() || block.isPassable();
     }
 
     private Location validLanding(WorldProfile profile, SafetyRules rules, Block ground) {
@@ -129,21 +155,34 @@ public class SafeLocationChecker {
 
     private boolean unsafeGround(SafetyRules rules, Block block) {
         Material material = block.getType();
-        if (!material.isSolid() || rules.blacklisted(material) || UNSAFE_GROUND_NAMES.contains(material)) {
+        if (material == null || !material.isSolid() || rules.blacklisted(material) || UNSAFE_GROUND_NAMES.contains(material)) {
             return true;
         }
-        return block.getBlockData() instanceof Waterlogged waterlogged && waterlogged.isWaterlogged();
+        return waterlogged(block, material);
     }
 
     private boolean safeSpace(SafetyRules rules, Block block) {
         Material material = block.getType();
+        if (material == null) return false;
         if (UNSAFE_SPACE_NAMES.contains(material) || rules.blacklisted(material)) {
             return false;
         }
-        if (block.getBlockData() instanceof Waterlogged waterlogged && waterlogged.isWaterlogged()) {
+        // Air holds no water and needs no block data.
+        if (material.isAir()) return true;
+        if (waterlogged(block, material)) {
             return false;
         }
-        return material.isAir() || block.isPassable();
+        return block.isPassable();
+    }
+
+    static boolean waterlogged(Block block, Material material) {
+        int index = material.ordinal();
+        byte known = index < WATERLOGGABLE.length ? WATERLOGGABLE[index] : 0;
+        if (known == 1) return false;
+        Object data = block.getBlockData();
+        boolean can = data instanceof Waterlogged;
+        if (known == 0 && index < WATERLOGGABLE.length && data != null) WATERLOGGABLE[index] = can ? (byte) 2 : (byte) 1;
+        return can && ((Waterlogged) data).isWaterlogged();
     }
 
     private int surfaceY(World world, int x, int z) {

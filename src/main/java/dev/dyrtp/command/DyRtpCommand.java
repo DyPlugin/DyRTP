@@ -106,6 +106,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         if (matches(args[0], "stats", "statistics", "istatistik", "istatistikler")) {
             return stats(sender, args);
         }
+        if (matches(args[0], "info", "bilgi", "durum")) {
+            return info(sender);
+        }
         if (args.length == 1 && WorldChoices.match(plugin, sender, args[0]) != null) {
             return world(sender, args[0]);
         }
@@ -256,6 +259,81 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         }
         messages.send(sender, "stats.self", Map.of("{count}", String.valueOf(playerDataStore.rtpCount(player.getUniqueId()))));
         return true;
+    }
+
+    /** /dyrtp info: what /rtp would do for this player right now: world, distance, price, cooldown and uses left. */
+    private boolean info(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            messages.send(sender, "general.player-only");
+            return true;
+        }
+        if (!sender.hasPermission("dyrtp.use")) {
+            messages.send(sender, "general.no-permission");
+            return true;
+        }
+        if (!infoChoice(sender)) {
+            messages.send(sender, "info.disabled");
+            return true;
+        }
+        messages.send(sender, "info.header");
+        org.bukkit.World world = rtpService.destinationWorld(player);
+        if (world == null || !plugin.getConfig().getBoolean("rtp.enabled", true)) {
+            messages.send(sender, "info.world-none");
+        } else {
+            messages.send(sender, "info.world", Map.of("{world}", world.getName()));
+            int[] range = rtpService.distanceRange(player);
+            if (range != null) {
+                messages.send(sender, "info.distance", Map.of("{min}", String.valueOf(range[0]), "{max}", String.valueOf(range[1])));
+            }
+        }
+        double price = rtpService.price(player);
+        if (price > 0 && plugin.getEconomy() != null) messages.send(sender, "info.price", Map.of("{cost}", plugin.getEconomy().format(price)));
+        else messages.send(sender, "info.free");
+        long cooldown = rtpService.cooldownRemaining(player);
+        if (cooldown > 0) messages.send(sender, "info.cooldown", Map.of("{time}", rtpService.formatCooldown(player, cooldown)));
+        else messages.send(sender, "info.ready");
+        var daily = rtpService.daily();
+        if (daily != null && daily.applies(player)) {
+            messages.send(sender, "info.daily", Map.of("{left}", String.valueOf(daily.remaining(player)),
+                    "{limit}", String.valueOf(daily.limit(player))));
+        }
+        if (rtpService.hasReturnPoint(player)) messages.send(sender, "info.back");
+        messages.send(sender, "info.footer");
+        return true;
+    }
+
+    /** /dyrtp admin status: platform, ready spots per world, remembered chunks and protection hooks. */
+    private boolean status(CommandSender sender) {
+        messages.send(sender, "status.header");
+        String version = plugin.getDescription() == null ? "?" : plugin.getDescription().getVersion();
+        String platform = dev.dyrtp.platform.Scheduler.FOLIA ? "Folia" : rtpPlatform();
+        messages.send(sender, "status.version", Map.of("{version}", version, "{platform}", platform));
+        int size = rtpService.queue().size();
+        for (org.bukkit.World world : Bukkit.getWorlds()) {
+            if (dev.dyrtp.util.ConfigCache.stringSet(plugin.getConfig(), "rtp.disabled-worlds").contains(world.getName())) continue;
+            messages.send(sender, "status.queue", Map.of("{world}", world.getName(),
+                    "{ready}", String.valueOf(rtpService.queue().ready(world)), "{size}", String.valueOf(size)));
+        }
+        var memory = rtpService.searchMemory();
+        messages.send(sender, "status.memory", Map.of("{chunks}", String.valueOf(memory == null ? 0 : memory.size())));
+        if (protection != null) {
+            for (HookStatus hook : protection.statuses()) {
+                if (!hook.available()) continue;
+                messages.send(sender, "status.hook", Map.of("{id}", hook.id(),
+                        "{state}", messages.get(sender, hook.enabled() ? "status.enabled" : "status.disabled")));
+            }
+        }
+        messages.send(sender, "status.footer");
+        return true;
+    }
+
+    private static String rtpPlatform() {
+        try {
+            Class.forName("io.papermc.paper.configuration.Configuration");
+            return "Paper";
+        } catch (ClassNotFoundException | LinkageError notPaper) {
+            return "Spigot";
+        }
     }
 
     /** /dyrtp admin test [world]: runs one search and reports how long it took; nobody is teleported. */
@@ -496,7 +574,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
     }
 
     private void help(CommandSender sender) {
-        messages.send(sender, "general.help-header");
+        messages.send(sender, "general.help-header-v2");
         if (sender instanceof Player) {
             if (sender.hasPermission("dyrtp.use")) {
                 messages.send(sender, "general.help-rtp");
@@ -521,11 +599,15 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
             if (statsChoice(sender)) {
                 messages.send(sender, "general.help-stats");
             }
+            if (infoChoice(sender)) {
+                messages.send(sender, "general.help-info");
+            }
             messages.send(sender, "general.help-language");
         }
         if (sender.hasPermission("dyrtp.admin")) {
             messages.send(sender, "general.help-admin");
         }
+        messages.send(sender, "general.help-footer");
     }
 
     private boolean admin(CommandSender sender, String[] args) {
@@ -534,7 +616,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         if (args.length < 2 || matches(args[1], "help", "yardım", "yardim")) {
-            for (String line : messages.getList(sender, "admin.help-v6")) {
+            for (String line : messages.getList(sender, "admin.help-v7")) {
                 sender.sendMessage(line);
             }
             return true;
@@ -576,6 +658,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         }
         if (matches(sub, "test", "dene")) {
             return test(sender, args);
+        }
+        if (matches(sub, "status", "durum")) {
+            return status(sender);
         }
 
         messages.send(sender, "general.unknown-command");
@@ -848,6 +933,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
                     if (backChoice(sender)) words.add(tr ? "geri" : "back");
                 }
                 if (statsChoice(sender)) words.add(tr ? "istatistik" : "stats");
+                if (infoChoice(sender)) words.add(tr ? "bilgi" : "info");
             }
             if (sender.hasPermission("dyrtp.admin")) words.add("admin");
             return startsWith(args[0], words);
@@ -878,8 +964,8 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2) {
             return startsWith(args[1], tr
-                    ? List.of("yardım", "yenile", "dil", "ekonomi", "fiyat", "bekleme", "gecikme", "sınır", "zorla", "portal", "test")
-                    : List.of("help", "reload", "language", "economy", "price", "cooldown", "delay", "radius", "force", "portal", "test"));
+                    ? List.of("yardım", "yenile", "dil", "ekonomi", "fiyat", "bekleme", "gecikme", "sınır", "zorla", "portal", "test", "durum")
+                    : List.of("help", "reload", "language", "economy", "price", "cooldown", "delay", "radius", "force", "portal", "test", "status"));
         }
         if (args.length == 3 && matches(args[1], "test", "dene")) {
             return startsWith(args[2], Bukkit.getWorlds().stream().map(org.bukkit.World::getName).toList());
@@ -959,6 +1045,10 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
     private boolean backChoice(CommandSender sender) {
         return sender instanceof Player && sender.hasPermission("dyrtp.use") && sender.hasPermission("dyrtp.back")
                 && plugin.getConfig().getBoolean("back.enabled", false);
+    }
+
+    private boolean infoChoice(CommandSender sender) {
+        return sender instanceof Player && sender.hasPermission("dyrtp.use") && plugin.getConfig().getBoolean("info.enabled", true);
     }
 
     private boolean statsChoice(CommandSender sender) {

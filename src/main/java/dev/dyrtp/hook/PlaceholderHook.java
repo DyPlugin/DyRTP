@@ -58,6 +58,11 @@ public final class PlaceholderHook extends PlaceholderExpansion {
                 double price = rtp.price(player);
                 yield price > 0 ? plugin.getEconomy().format(price) : "";
             }
+            case "uses_left" -> {
+                int left = rtp.daily() == null ? Integer.MAX_VALUE : rtp.daily().remaining(player);
+                yield left == Integer.MAX_VALUE ? "" : String.valueOf(left);
+            }
+            case "protected" -> String.valueOf(rtp.landing() != null && rtp.landing().isProtected(player.getUniqueId()));
             case "world" -> {
                 World world = rtp.destinationWorld(player);
                 yield world == null ? "" : world.getName();

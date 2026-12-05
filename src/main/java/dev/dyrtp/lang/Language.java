@@ -33,7 +33,7 @@ public enum Language {
         if (value == null) {
             return fallback;
         }
-        String normalized = value.trim().toLowerCase();
+        String normalized = value.trim().toLowerCase(java.util.Locale.ROOT);
         for (Language language : values()) {
             if (language.code.equals(normalized)) {
                 return language;

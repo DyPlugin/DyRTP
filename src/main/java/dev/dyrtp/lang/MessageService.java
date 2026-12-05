@@ -68,10 +68,12 @@ public class MessageService {
     }
 
     public String get(CommandSender sender, String path, Map<String, String> placeholders) {
-        FileConfiguration file = messages.getOrDefault(language(sender), messages.get(Language.EN));
+        // The language is worked out once per message; it reads settings and the player's saved choice.
+        Language language = language(sender);
+        FileConfiguration file = messages.getOrDefault(language, messages.get(Language.EN));
         String text = file.getString(path);
         if (text == null) {
-            FileConfiguration bundled = bundledMessages.getOrDefault(language(sender), bundledMessages.get(Language.EN));
+            FileConfiguration bundled = bundledMessages.getOrDefault(language, bundledMessages.get(Language.EN));
             text = bundled.getString(path);
         }
         if (text == null) {
@@ -92,10 +94,11 @@ public class MessageService {
     }
 
     public List<String> getList(CommandSender sender, String path) {
-        FileConfiguration file = messages.getOrDefault(language(sender), messages.get(Language.EN));
+        Language language = language(sender);
+        FileConfiguration file = messages.getOrDefault(language, messages.get(Language.EN));
         List<String> list = file.getStringList(path);
         if (list.isEmpty()) {
-            FileConfiguration bundled = bundledMessages.getOrDefault(language(sender), bundledMessages.get(Language.EN));
+            FileConfiguration bundled = bundledMessages.getOrDefault(language, bundledMessages.get(Language.EN));
             list = bundled.getStringList(path);
         }
         if (list.isEmpty()) {
@@ -122,10 +125,13 @@ public class MessageService {
     }
 
     public String apply(String text, Map<String, String> placeholders) {
-        Map<String, String> all = new HashMap<>(basePlaceholders());
-        all.putAll(placeholders);
+        // No map copy per message: the prefix first unless the caller gives its own, then the caller's values.
         String result = text;
-        for (Map.Entry<String, String> entry : all.entrySet()) {
+        if (!placeholders.containsKey("{prefix}") && result.contains("{prefix}")) {
+            result = result.replace("{prefix}", plugin.getConfig().getString("prefix", "&7[&aDyRTP&7]"));
+        }
+        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+            if (result.indexOf('{') < 0) break;
             result = result.replace(entry.getKey(), entry.getValue());
         }
         return result;

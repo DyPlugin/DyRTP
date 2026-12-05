@@ -40,7 +40,7 @@ public record WorldProfile(
         int centerZ = getInt(custom, defaults, "center-z", 0);
         int minRadius = Math.max(0, getInt(custom, defaults, "min-radius", 0));
         int maxRadius = Math.max(minRadius + 1, getInt(custom, defaults, "max-radius", 1000));
-        String shape = getString(custom, defaults, "shape", "square").toLowerCase();
+        String shape = getString(custom, defaults, "shape", "square").toLowerCase(java.util.Locale.ROOT);
         int minY = Math.max(world.getMinHeight(), getInt(custom, defaults, "min-y", world.getMinHeight()));
         int maxY = Math.min(world.getMaxHeight() - 1, getInt(custom, defaults, "max-y", world.getMaxHeight() - 1));
         List<String> biomes = custom != null && custom.contains("allowed-biomes")
