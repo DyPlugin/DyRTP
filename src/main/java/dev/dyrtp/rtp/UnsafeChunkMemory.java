@@ -46,6 +46,11 @@ public final class UnsafeChunkMemory {
         return total;
     }
 
+    /** Drops one world's chunks, for example when it is unloaded and may come back with new terrain. */
+    public void forget(UUID world) {
+        worlds.remove(world);
+    }
+
     public void clear() {
         worlds.clear();
     }

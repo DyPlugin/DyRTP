@@ -27,7 +27,7 @@ public final class DyRTPAPI {
     public static World getDestinationWorld(Player player) { return plugin().getRtpService().destinationWorld(player); }
 
     /** True while a search, warmup or teleport is running for the player. */
-    public static boolean isTeleporting(Player player) { return plugin().getRtpService().isTeleporting(player); }
+    public static boolean isTeleporting(Player player) { return plugin().getRtpService().isRunning(player); }
 
     /**
      * Starts a random teleport like /forcertp: cooldown and price do not apply, but warmup, safety checks,

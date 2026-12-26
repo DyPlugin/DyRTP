@@ -11,7 +11,17 @@ public class SafeLocationChecker {
     /** Ground that is never safe by its name: leaves, water and lava kinds. Worked out once instead of per block. */
     private static final java.util.Set<Material> UNSAFE_GROUND_NAMES = materials(name -> name.endsWith("_LEAVES") || name.contains("WATER") || name.contains("LAVA"));
     /** Space that is never safe by its name: water, lava and fire kinds. */
-    private static final java.util.Set<Material> UNSAFE_SPACE_NAMES = materials(name -> name.contains("WATER") || name.contains("LAVA") || name.contains("FIRE"));
+    private static final java.util.Set<Material> UNSAFE_SPACE_NAMES = materials(name -> name.contains("WATER") || name.contains("LAVA") || fire(name));
+    /**
+     * Ground that hurts or drops a player and is not in the default blacklist. Names a server does not have are skipped, so
+     * the same JAR loads on 1.20 and 26.4.1: brittle ice breaks underfoot, icicles and sulfur spikes hurt, potent sulfur
+     * makes nauseous gas and geysers, a big dripleaf tilts.
+     */
+    private static final java.util.Set<Material> HAZARD_GROUND = named("BRITTLE_ICE", "ICICLE", "SULFUR_SPIKE", "POTENT_SULFUR",
+            "POINTED_DRIPSTONE", "BIG_DRIPLEAF");
+    /** Blocks a player must not stand in: they hurt or send the player to another world. */
+    private static final java.util.Set<Material> HAZARD_SPACE = named("WITHER_ROSE", "NETHER_PORTAL", "END_PORTAL", "END_GATEWAY",
+            "ICICLE", "SULFUR_SPIKE", "POTENT_SULFUR");
     /** The eight directions checked around a landing spot, scaled by the configured radius. */
     private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
@@ -26,6 +36,15 @@ public class SafeLocationChecker {
         java.util.Set<Material> out = java.util.EnumSet.noneOf(Material.class);
         for (Material material : Material.values()) if (test.test(material.name())) out.add(material);
         return out;
+    }
+
+    /** FIRE, SOUL_FIRE and campfires; FIREFLY_BUSH (1.21.5) only shares the letters. */
+    static boolean fire(String name) {
+        return name.equals("FIRE") || name.endsWith("_FIRE") || name.endsWith("CAMPFIRE");
+    }
+
+    private static java.util.Set<Material> named(String... names) {
+        return materials(java.util.Set.of(names)::contains);
     }
 
     public boolean isSafeAt(WorldProfile profile, SafetyRules rules, Location target) {
@@ -104,12 +123,16 @@ public class SafeLocationChecker {
 
     /**
      * Scans the column upwards with a sliding window: every block is fetched once instead of three times, and the full
-     * landing check only runs where solid ground has two free blocks above it.
+     * landing check only runs where solid ground has two free blocks above it. The scan ends at the bedrock roof (the
+     * world's logical height, 128 in the Nether): the 128 empty blocks above it hold no landing spot. A world whose min-y
+     * lies above the roof is scanned to its max-y.
      */
     private Location findNether(WorldProfile profile, SafetyRules rules, int x, int z) {
         World world = profile.world();
         int first = profile.minY() + 1;
         int last = profile.maxY() - 1;
+        int roof = world.getLogicalHeight();
+        if (roof > first) last = Math.min(last, roof - 1);
         if (first > last) return null;
         Block ground = world.getBlockAt(x, first - 1, z);
         Block feet = world.getBlockAt(x, first, z);
@@ -155,7 +178,8 @@ public class SafeLocationChecker {
 
     private boolean unsafeGround(SafetyRules rules, Block block) {
         Material material = block.getType();
-        if (material == null || !material.isSolid() || rules.blacklisted(material) || UNSAFE_GROUND_NAMES.contains(material)) {
+        if (material == null || !material.isSolid() || rules.blacklisted(material) || UNSAFE_GROUND_NAMES.contains(material)
+                || rules.builtInHazards() && HAZARD_GROUND.contains(material)) {
             return true;
         }
         return waterlogged(block, material);
@@ -164,7 +188,8 @@ public class SafeLocationChecker {
     private boolean safeSpace(SafetyRules rules, Block block) {
         Material material = block.getType();
         if (material == null) return false;
-        if (UNSAFE_SPACE_NAMES.contains(material) || rules.blacklisted(material)) {
+        if (UNSAFE_SPACE_NAMES.contains(material) || rules.blacklisted(material)
+                || rules.builtInHazards() && HAZARD_SPACE.contains(material)) {
             return false;
         }
         // Air holds no water and needs no block data.

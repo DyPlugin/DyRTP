@@ -87,6 +87,40 @@ public class PlayerDataStore {
         return uses;
     }
 
+    /**
+     * When a stored cooldown ends (epoch milliseconds), or 0. Kept as "end world" lines, because a world name may
+     * contain dots, which YAML paths split at; "*" stands for every world.
+     */
+    public synchronized long cooldown(UUID uuid, String world) {
+        for (String line : data.getStringList("players." + uuid + ".cooldowns")) {
+            int space = line.indexOf(' ');
+            if (space > 0 && line.substring(space + 1).equals(world)) return number(line.substring(0, space));
+        }
+        return 0L;
+    }
+
+    /** Stores a running cooldown and drops the player's finished ones; written in the background. */
+    public synchronized void setCooldown(UUID uuid, String world, long endsAt) {
+        String path = "players." + uuid + ".cooldowns";
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (String line : data.getStringList(path)) {
+            int space = line.indexOf(' ');
+            if (space > 0 && !line.substring(space + 1).equals(world) && number(line.substring(0, space)) > now) lines.add(line);
+        }
+        lines.add(endsAt + " " + world);
+        data.set(path, lines);
+        saveSoon();
+    }
+
+    private static long number(String text) {
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException edited) {
+            return 0L;
+        }
+    }
+
     private void saveSoon() {
         if (!plugin.isEnabled() || !saveQueued.compareAndSet(false, true)) return;
         try {

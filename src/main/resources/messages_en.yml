@@ -62,6 +62,7 @@ general:
     - "&8&m--------------------------------"
   help-header-v2: "&8&m        &r &a&lDyRTP &8• &7Random teleport &8&m        "
   help-info: "&a/dyrtp info &7- See where /rtp sends you, its price and your cooldown"
+  help-menu: "&a/dyrtp menu &7- Open a window with every RTP choice you have"
   help-footer: "&8» &7Press &fTAB &7after &f/rtp &7to see every option."
 admin:
   global-language-changed: "{prefix} &aServer language mode is now &f{language}&a."
@@ -69,6 +70,7 @@ admin:
   test-started: "{prefix} &7Testing a search in &f{world}&7..."
   test-found: "{prefix} &aFound a safe spot in &f{world}&a at X: &f{x} &aY: &f{y} &aZ: &f{z}&a after &f{attempts}&a attempts in &f{ms} ms&a."
   test-failed: "{prefix} &cNo safe spot found in &f{world}&c after &f{attempts}&c attempts in &f{ms} ms&c."
+  test-timing: "{prefix} &7Chunk loads: &f{loads}&7. Waiting for chunks: &f{wait} ms&7. Checking blocks: &f{check} ms&7."
   help:
     - "&8&m----------&r &aDyRTP &fAdmin &8&m----------"
     - "&a/dyrtp admin economy <on|off> &7- Enable or disable paid teleports"
@@ -308,3 +310,11 @@ info:
   daily: "&8» &7Uses left today: &f{left}&7/&f{limit}"
   back: "&8» &7Way back: &aopen &8(&f/rtp back&8)"
   footer: "&8&m                                        "
+menu:
+  disabled: "{prefix} &cThe RTP menu is turned off on this server."
+  title: "&2Random teleport"
+  random: "&aRandom teleport"
+  near: "&aNearby"
+  far: "&aFar away"
+  back: "&eBack to where you were"
+  world: "&aWorld: &f{world}"

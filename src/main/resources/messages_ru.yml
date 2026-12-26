@@ -62,6 +62,7 @@ general:
     - "&8&m--------------------------------"
   help-header-v2: "&8&m        &r &a&lDyRTP &8• &7Случайная телепортация &8&m        "
   help-info: "&a/dyrtp info &7- Узнать, куда отправит /rtp, сколько это стоит и сколько ждать"
+  help-menu: "&a/dyrtp menu &7- Открыть окно со всеми доступными вариантами RTP"
   help-footer: "&8» &7Нажмите &fTAB &7после &f/rtp&7, чтобы увидеть все варианты."
 admin:
   global-language-changed: "{prefix} &aЯзыковой режим сервера теперь &f{language}&a."
@@ -69,6 +70,7 @@ admin:
   test-started: "{prefix} &7Проверка поиска в мире &f{world}&7..."
   test-found: "{prefix} &aБезопасное место в мире &f{world}&a: X: &f{x} &aY: &f{y} &aZ: &f{z}&a, попыток: &f{attempts}&a, время: &f{ms} мс&a."
   test-failed: "{prefix} &cБезопасное место в мире &f{world}&c не найдено. Попыток: &f{attempts}&c, время: &f{ms} мс&c."
+  test-timing: "{prefix} &7Загружено чанков: &f{loads}&7. Ожидание чанков: &f{wait} мс&7. Проверка блоков: &f{check} мс&7."
   help:
     - "&8&m----------&r &aDyRTP &fАдмин &8&m----------"
     - "&a/dyrtp admin economy <on|off> &7- Включить или выключить платные телепорты"
@@ -308,3 +310,11 @@ info:
   daily: "&8» &7Осталось сегодня: &f{left}&7/&f{limit}"
   back: "&8» &7Путь назад: &aоткрыт &8(&f/rtp back&8)"
   footer: "&8&m                                        "
+menu:
+  disabled: "{prefix} &cМеню RTP отключено на этом сервере."
+  title: "&2Случайная телепортация"
+  random: "&aСлучайная телепортация"
+  near: "&aПоблизости"
+  far: "&aДалеко"
+  back: "&eВернуться на прежнее место"
+  world: "&aМир: &f{world}"

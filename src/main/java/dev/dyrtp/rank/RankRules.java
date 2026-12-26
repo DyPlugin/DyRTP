@@ -32,6 +32,20 @@ public final class RankRules {
         return rank.isPresent() ? (int) Math.min(Integer.MAX_VALUE, rank.getAsLong()) : base;
     }
 
+    /**
+     * Warmup seconds: rtp.worlds.<world>.warmup when that world has one, otherwise warmup.seconds;
+     * dyrtp.warmup.<seconds> permissions replace both and the lowest one wins. 0 teleports at once.
+     */
+    public int warmupSeconds(Player player, org.bukkit.World world) {
+        String own = world == null ? null : "rtp.worlds." + world.getName() + ".warmup";
+        int base = Math.max(0, own != null && plugin.getConfig().contains(own)
+                ? plugin.getConfig().getInt(own, 0)
+                : plugin.getConfig().getInt("warmup.seconds", 0));
+        if (!plugin.getConfig().getBoolean("warmup.permission-overrides", true)) return base;
+        OptionalLong rank = lowest(player, "dyrtp.warmup.");
+        return rank.isPresent() ? (int) Math.min(86_400L, rank.getAsLong()) : base;
+    }
+
     /** Farthest RTP distance from dyrtp.radius.<blocks>; the highest one wins. 0 when the world's own setting applies. */
     public int maxRadius(Player player) {
         if (!plugin.getConfig().getBoolean("rtp.permission-radius", true)) return 0;

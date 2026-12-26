@@ -52,7 +52,7 @@ dy_changes = {
     "death-rtp.enabled": False, "feedback.titles.enabled": False, "feedback.sounds.enabled": False,
     "feedback.effects.blindness.enabled": False, "rtp.safety.min-distance-from-current": 0,
     "rtp.safety.blacklisted-biomes": [], "rtp.search.max-attempts": 32,
-    "rtp.search.preload-radius": 1, "rtp.search.wait-for-preload": False,
+    "rtp.search.preload-radius": 1, "rtp.search.wait-for-preload": False, "rtp.queue.size": 0,
     "rtp.default-world.min-radius": low, "rtp.default-world.max-radius": high,
 }
 (root / "plugins/DyRTP/config.yml").write_text(patched(dy, dy_changes), encoding="utf-8")

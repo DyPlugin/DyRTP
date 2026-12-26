@@ -37,6 +37,10 @@ final class ConfigValidator {
         bounded(config, "back.cooldown-seconds", 0, 86400);
         bounded(config, "rtp.search.columns-per-chunk", 1, 16);
         bounded(config, "rtp.search.remember-unsafe-chunks", 0, 100000);
+        bounded(config, "rtp.search.nether-columns-per-chunk", 1, 16);
+        bounded(config, "rtp.search.slow-log-ms", 0, 300000);
+        bounded(config, "rtp.safety.avoid-recent-radius", 0, 10000);
+        bounded(config, "rtp.safety.avoid-recent-count", 1, 1000);
         bounded(config, "daily-limit.uses", 1, 100000);
         bounded(config, "landing-protection.seconds", 1, 300);
         bounded(config, "arrival-effects.particles.count", 0, 500);
@@ -68,9 +72,11 @@ final class ConfigValidator {
                 if (!(world.get("price") instanceof Number number) || !Double.isFinite(number.doubleValue()) || number.doubleValue() < 0)
                     invalid("rtp.worlds." + name + ".price", "must be a finite, non-negative number");
             }
-            if (world.contains("cooldown")) {
-                if (!(world.get("cooldown") instanceof Number number) || number.doubleValue() != number.intValue() || number.intValue() < 0)
-                    invalid("rtp.worlds." + name + ".cooldown", "expected a non-negative whole number of seconds");
+            for (String key : Set.of("cooldown", "warmup")) {
+                if (!world.contains(key)) continue;
+                if (!(world.get(key) instanceof Number number) || number.doubleValue() != number.intValue() || number.intValue() < 0
+                        || key.equals("warmup") && number.intValue() > 86400)
+                    invalid("rtp.worlds." + name + "." + key, "expected a non-negative whole number of seconds");
             }
         }
         for (String key : config.getKeys(true)) {
@@ -79,7 +85,9 @@ final class ConfigValidator {
                     || key.equals("group.member-cooldown") || key.equals("integrations.dyhomes.sethome-hint")
                     || key.equals("portals.skip-warmup") || key.equals("after-teleport-commands.first-rtp-only")
                     || key.equals("cooldown.notify-when-ready") || key.equals("landing-protection.end-on-attack")
-                    || key.equals("rtp.search.urgent-chunks") || key.equals("warmup.countdown.title")
+                    || key.equals("cooldown.persist") || key.equals("warmup.permission-overrides")
+                    || key.equals("rtp.safety.built-in-hazards") || key.equals("arrival-effects.clear-hazards")
+                    || key.equals("menu.open-with-rtp") || key.equals("rtp.search.urgent-chunks") || key.equals("warmup.countdown.title")
                     || key.equals("warmup.countdown.actionbar") || key.equals("warmup.countdown.bossbar")) {
                 if (!(value instanceof Boolean)) invalid(key, "expected true or false");
             }

@@ -37,4 +37,12 @@ class UpdateCheckerTest {
     @Test void brokenFeedIsAnErrorRatherThanNoUpdate() {
         assertThrows(RuntimeException.class, () -> ModrinthUpdateChecker.selectRelease("invalid", "1.20.4", "paper"));
     }
+    @Test void gameVersionLeavesOutPapersBuildNumber() {
+        assertEquals("1.20.4", ModrinthUpdateChecker.gameVersion("1.20.4-R0.1-SNAPSHOT"));
+        assertEquals("1.20", ModrinthUpdateChecker.gameVersion("1.20-R0.1-SNAPSHOT"));
+        assertEquals("26.2", ModrinthUpdateChecker.gameVersion("26.2.build.129-stable"));
+        assertEquals("26.4", ModrinthUpdateChecker.gameVersion("26.4.build.53-alpha"));
+        assertEquals("26.4.1", ModrinthUpdateChecker.gameVersion("26.4.1.build.90-stable"));
+        assertEquals("26.4.1", ModrinthUpdateChecker.gameVersion("26.4.1-R0.1-SNAPSHOT"));
+    }
 }

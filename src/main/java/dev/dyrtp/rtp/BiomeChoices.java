@@ -37,7 +37,7 @@ public final class BiomeChoices {
     private static List<String> serverBiomes() {
         List<String> out = new ArrayList<>();
         for (Biome biome : Registry.BIOME) {
-            try { out.add(biome.getKey().getKey()); } catch (RuntimeException ignored) { }
+            try { out.add(SafetyRules.biomeName(biome)); } catch (RuntimeException ignored) { }
         }
         return out;
     }

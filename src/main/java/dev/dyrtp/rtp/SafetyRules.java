@@ -2,10 +2,14 @@ package dev.dyrtp.rtp;
 
 import dev.dyrtp.DyRTP;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Biome;
 import org.bukkit.block.Block;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 public record SafetyRules(
@@ -17,8 +21,18 @@ public record SafetyRules(
         boolean requireHeadRoom,
         Set<String> blacklistedBlocks,
         Set<String> blacklistedBiomes,
-        Set<String> allowedBiomes
+        Set<String> allowedBiomes,
+        boolean builtInHazards
 ) {
+    /** Biome names in the configuration's spelling. Bukkit's Biome is an enum up to 1.21.2 and an interface after it. */
+    private static final Map<Object, String> BIOME_NAMES = new ConcurrentHashMap<>();
+
+    public SafetyRules(boolean surfaceOnly, boolean requireNaturalSkyAccess, int minDistanceFromCurrent, int nearbySurfaceRadius,
+                       int maxNearbySurfaceDrop, boolean requireHeadRoom, Set<String> blacklistedBlocks,
+                       Set<String> blacklistedBiomes, Set<String> allowedBiomes) {
+        this(surfaceOnly, requireNaturalSkyAccess, minDistanceFromCurrent, nearbySurfaceRadius, maxNearbySurfaceDrop,
+                requireHeadRoom, blacklistedBlocks, blacklistedBiomes, allowedBiomes, true);
+    }
 
     public static SafetyRules load(DyRTP plugin, WorldProfile profile) {
         return new SafetyRules(
@@ -31,7 +45,8 @@ public record SafetyRules(
                 // Cached sets: these lists are read for every search and every final check.
                 dev.dyrtp.util.ConfigCache.upperSet(plugin.getConfig(), "rtp.safety.blacklisted-blocks"),
                 dev.dyrtp.util.ConfigCache.upperSet(plugin.getConfig(), "rtp.safety.blacklisted-biomes"),
-                profile.allowedBiomes().isEmpty() ? Set.of() : upperSet(profile.allowedBiomes())
+                profile.allowedBiomes().isEmpty() ? Set.of() : upperSet(profile.allowedBiomes()),
+                plugin.getConfig().getBoolean("rtp.safety.built-in-hazards", true)
         );
     }
 
@@ -48,12 +63,27 @@ public record SafetyRules(
         String wanted = biome.toUpperCase(Locale.ROOT);
         Set<String> only = allowedBiomes.isEmpty() || allowedBiomes.contains(wanted) ? Set.of(wanted) : Set.of("-");
         return new SafetyRules(surfaceOnly, requireNaturalSkyAccess, minDistanceFromCurrent, nearbySurfaceRadius, maxNearbySurfaceDrop,
-                requireHeadRoom, blacklistedBlocks, blacklistedBiomes, only);
+                requireHeadRoom, blacklistedBlocks, blacklistedBiomes, only, builtInHazards);
     }
 
     public boolean biomeAllowed(Block block) {
-        String biome = block.getBiome().name().toUpperCase(Locale.ROOT);
+        if (blacklistedBiomes.isEmpty() && allowedBiomes.isEmpty()) return true;
+        String biome = biomeName(block.getBiome());
         return !blacklistedBiomes.contains(biome) && (allowedBiomes.isEmpty() || allowedBiomes.contains(biome));
+    }
+
+    /** DESERT for Minecraft's own biomes, NAMESPACE:NAME for biomes of a datapack. */
+    static String biomeName(Biome biome) {
+        String known = BIOME_NAMES.get(biome);
+        if (known != null) return known;
+        String name = keyName(((org.bukkit.Keyed) biome).getKey());
+        if (BIOME_NAMES.size() > 2048) BIOME_NAMES.clear(); // Datapack reloads make new objects.
+        BIOME_NAMES.put(biome, name);
+        return name;
+    }
+
+    static String keyName(NamespacedKey key) {
+        return (NamespacedKey.MINECRAFT.equals(key.getNamespace()) ? key.getKey() : key.toString()).toUpperCase(Locale.ROOT);
     }
 
     private static Set<String> upperSet(Iterable<String> values) {

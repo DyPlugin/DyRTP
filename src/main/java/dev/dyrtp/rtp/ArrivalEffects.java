@@ -27,6 +27,7 @@ public final class ArrivalEffects {
 
     public static void apply(DyRTP plugin, Player player) {
         if (!plugin.getConfig().getBoolean("arrival-effects.enabled", false)) return;
+        if (plugin.getConfig().getBoolean("arrival-effects.clear-hazards", false)) clearHazards(player);
         for (Potion potion : parse(plugin.getConfig().getStringList("arrival-effects.potions"))) {
             PotionEffectType type = type(potion.name());
             if (type == null) continue;
@@ -45,6 +46,19 @@ public final class ArrivalEffects {
             if (at.getWorld() != null) at.getWorld().spawnParticle(particle, at, count, 0.5D, 0.8D, 0.5D, 0.05D);
         } catch (RuntimeException | LinkageError ignored) {
             // Unknown particle names (they change between Minecraft versions) or particles needing extra data.
+        }
+    }
+
+    /** Puts out fire, thaws the player and resets fall distance; FREEZING exists since 26.4 and is skipped before it. */
+    static void clearHazards(Player player) {
+        try {
+            player.setFireTicks(0);
+            player.setFreezeTicks(0);
+            player.setFallDistance(0F);
+            PotionEffectType freezing = type("FREEZING");
+            if (freezing != null) player.removePotionEffect(freezing);
+        } catch (RuntimeException | LinkageError ignored) {
+            // The arrival itself is done; a server that refuses one of these keeps the rest.
         }
     }
 

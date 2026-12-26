@@ -15,7 +15,6 @@ import net.md_5.bungee.api.chat.ClickEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventPriority;
@@ -110,6 +109,28 @@ public class RtpService {
         groups.clear();
         locationFinder.clearMemory();
         queue.start();
+    }
+
+    /**
+     * A world was unloaded: its ready spots, remembered chunks and /rtp back points hold a world object that is gone.
+     * A world loaded again under the same id may also have new terrain.
+     */
+    public void forgetWorld(World world) {
+        queue.forget(world);
+        locationFinder.forget(world);
+        returns.values().removeIf(point -> {
+            World at = worldOf(point.location());
+            return at == null || at.equals(world);
+        });
+    }
+
+    /** The world of a stored location, or null once it is unloaded; Bukkit's own getter throws then. */
+    private static World worldOf(Location location) {
+        try {
+            return location.getWorld();
+        } catch (IllegalArgumentException unloaded) {
+            return null;
+        }
     }
 
     public void request(Player player, RtpCause cause) {
@@ -312,12 +333,12 @@ public class RtpService {
         return pendingTeleport != null ? pendingTeleport.start : null;
     }
 
-    private boolean warmupEnabled(Player player, RtpCause cause) {
+    private boolean warmupEnabled(Player player, RtpCause cause, World world) {
         if (cause == RtpCause.PORTAL && plugin.getConfig().getBoolean("portals.skip-warmup", true)) return false;
         return !cause.ignoreCooldown(plugin)
                 && plugin.getConfig().getBoolean("warmup.enabled", false)
-                && plugin.getConfig().getInt("warmup.seconds", 0) > 0
-                && !player.hasPermission("dyrtp.bypass.warmup");
+                && !player.hasPermission("dyrtp.bypass.warmup")
+                && ranks.warmupSeconds(player, world) > 0;
     }
 
     private void startWarmup(Request request, Location location, int attempts, World world, RtpCause cause) {
@@ -329,7 +350,7 @@ public class RtpService {
             request.destinationChunk = chunk;
         }
         Player player = request.player;
-        int seconds = Math.max(1, plugin.getConfig().getInt("warmup.seconds", 3));
+        int seconds = Math.max(1, ranks.warmupSeconds(player, world));
         sendRtp(player, "rtp.warmup", Map.of("{seconds}", String.valueOf(seconds)));
         WarmupDisplay display = WarmupDisplay.enabled(plugin) ? new WarmupDisplay(plugin, messages, player, seconds) : null;
         if (display == null || !display.showsTitle()) showTitle(player, "rtp.warmup-title-v2", "rtp.warmup-subtitle-v2", Map.of());
@@ -353,6 +374,7 @@ public class RtpService {
         Scheduler.Task task = plugin.scheduler().runLater(player, () -> {
             if (!current(request)) return;
             pending.remove(player.getUniqueId());
+            request.waited = true;
             stopDisplay(request);
             clearBlindness(request);
             finishTeleport(request, location, attempts, world, cause);
@@ -389,7 +411,12 @@ public class RtpService {
             request.search = locationFinder.ready(queued);
         } else {
             request.search = locationFinder.find(world, request.origin, biome, rankRadius);
-            if (biome == null && rankRadius == 0) queue.refill(world);
+        }
+        if (biome == null && rankRadius == 0) {
+            // Ready spots are found after this search, on the next tick: they never load chunks while the player waits.
+            request.search.whenComplete((result, error) -> {
+                if (plugin.isEnabled()) plugin.scheduler().runGlobal(() -> queue.refill(world));
+            });
         }
         awaitSearch(request, world, cause);
     }
@@ -425,7 +452,8 @@ public class RtpService {
                 fail(request, result != null ? result.attempts() : 0);
                 return;
             }
-            if (warmupEnabled(player, cause)) {
+            // A replacement for a ready spot that turned unsafe during the warmup needs no second warmup.
+            if (!request.waited && warmupEnabled(player, cause, world)) {
                 try {
                     startWarmup(request, result.location(), result.attempts(), world, cause);
                 } catch (RuntimeException warmupFailure) {
@@ -550,6 +578,7 @@ public class RtpService {
                 }
                 request.withdrawal = null; // Completed payment must never be refunded by later cleanup.
                 target = player.getLocation().clone();
+                locationFinder.remember(target);
                 if (!cause.ignoreCooldown(plugin)) {
                     World cooldownWorld = target.getWorld() != null ? target.getWorld() : world;
                     cooldownService.start(player, cooldownWorld);
@@ -699,7 +728,7 @@ public class RtpService {
         UUID uuid = player.getUniqueId();
         if (active.containsKey(uuid) || teleporting.containsKey(uuid) || pending.containsKey(uuid)) return BackResult.BUSY;
         ReturnPoint point = returns.get(uuid);
-        if (point == null || point.expiresAt() < System.currentTimeMillis() || point.location().getWorld() == null) {
+        if (point == null || point.expiresAt() < System.currentTimeMillis() || worldOf(point.location()) == null) {
             returns.remove(uuid);
             return BackResult.NONE;
         }
@@ -736,7 +765,7 @@ public class RtpService {
     /** True while the player has a place to return to with /rtp back. */
     public boolean hasReturnPoint(Player player) {
         ReturnPoint point = returns.get(player.getUniqueId());
-        return point != null && point.expiresAt() >= System.currentTimeMillis();
+        return point != null && point.expiresAt() >= System.currentTimeMillis() && worldOf(point.location()) != null;
     }
 
     /** Drops per-player memory that only matters while the player is online. */
@@ -799,8 +828,14 @@ public class RtpService {
         return world == null || dev.dyrtp.util.ConfigCache.stringSet(plugin.getConfig(), "rtp.disabled-worlds").contains(world.getName()) ? null : world;
     }
 
+    /** True only while the teleport itself runs. */
     public boolean isTeleporting(Player player) {
         return teleporting.containsKey(player.getUniqueId());
+    }
+
+    /** True from the start of the search until the teleport is over, warmup included. */
+    public boolean isRunning(Player player) {
+        return active.containsKey(player.getUniqueId()) || teleporting.containsKey(player.getUniqueId());
     }
 
     private boolean current(Request request) {
@@ -967,14 +1002,9 @@ public class RtpService {
         if (!plugin.getConfig().getBoolean("feedback.sounds.enabled", false)) {
             return;
         }
-        String soundName = plugin.getConfig().getString(path, "");
-        try {
-            Sound sound = Sound.valueOf(soundName);
-            float volume = (float) plugin.getConfig().getDouble("feedback.sounds.volume", 1.0D);
-            float pitch = (float) plugin.getConfig().getDouble("feedback.sounds.pitch", 1.0D);
-            player.playSound(player.getLocation(), sound, volume, pitch);
-        } catch (IllegalArgumentException ignored) {
-        }
+        dev.dyrtp.util.Sounds.play(player, plugin.getConfig().getString(path, ""),
+                (float) plugin.getConfig().getDouble("feedback.sounds.volume", 1.0D),
+                (float) plugin.getConfig().getDouble("feedback.sounds.pitch", 1.0D));
     }
 
     private Map<String, String> coordinatePlaceholders(Location location, int attempts) {
@@ -1030,6 +1060,8 @@ public class RtpService {
         private volatile String biome;
         private volatile DistancePreset preset;
         private volatile boolean fromQueue;
+        /** The player already waited out a warmup for this request. */
+        private volatile boolean waited;
         private volatile PotionEffect blindness;
         private volatile int blindnessAppliedAt;
         private volatile WarmupDisplay display;

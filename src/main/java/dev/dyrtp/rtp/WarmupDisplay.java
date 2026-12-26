@@ -6,7 +6,6 @@ import dev.dyrtp.platform.Scheduler;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
 import org.bukkit.boss.BossBar;
@@ -102,12 +101,8 @@ final class WarmupDisplay {
 
     private void playTick() {
         if (tickSound == null || tickSound.isBlank() || !plugin.getConfig().getBoolean("feedback.sounds.enabled", false)) return;
-        try {
-            Sound sound = Sound.valueOf(tickSound.trim().toUpperCase(Locale.ROOT));
-            float volume = (float) plugin.getConfig().getDouble("feedback.sounds.volume", 1.0D);
-            player.playSound(player.getLocation(), sound, volume, 1.0F + (seconds - remaining) * 0.1F);
-        } catch (RuntimeException | LinkageError ignored) {
-        }
+        dev.dyrtp.util.Sounds.play(player, tickSound, (float) plugin.getConfig().getDouble("feedback.sounds.volume", 1.0D),
+                Math.min(2.0F, 1.0F + (seconds - remaining) * 0.1F));
     }
 
     private BarColor color() {

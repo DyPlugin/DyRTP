@@ -1,3 +1,22 @@
+# Verification record: 1.6.0
+
+Checked on 2026-12-26 before the release.
+
+- `gradle clean build` passed 202 automated tests.
+- Candidate: `DyRTP-1.6.0.jar`, 291960 bytes, SHA-256 `D5122124E31AB6F56E51E592C196BAA62DC64E2DF82139F73B499F77DCB5331C`.
+- All five Dy plugins ran together on each server below, driven by offline protocol clients (1.20.4 through ViaVersion on newer servers).
+
+| Server | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Paper 26.4.1 build 90 | 249 | 0 | 2 |
+| Spigot 26.4.1 | 249 | 0 | 2 |
+| Folia 26.3 build 3 | 248 | 0 | 4 |
+| Folia 1.20.4 | 244 | 0 | 8 |
+
+For DyRTP, the run covers the RTP menu, cooldowns that survive a restart, warmups per rank and world, landing protection, arrival effects, near and far RTP, world choice, portals and groups. Skipped checks need something a server did not offer, such as LuckPerms, a console command or a Discord bot token.
+
+Not covered: Bedrock clients, high player counts, a real Discord connection, and every Minecraft version between 1.20.4 and 26.3.
+
 # Verification record: 1.1.0
 
 Reviewed on 2026-10-24 on branch `release/1.1.0` from `30705df033a1a477e4008e7b35c9a2af3d96bed6`. Nothing was committed, pushed or published.

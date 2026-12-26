@@ -62,6 +62,7 @@ general:
     - "&8&m--------------------------------"
   help-header-v2: "&8&m        &r &a&lDyRTP &8• &7Teletransporte aleatorio &8&m        "
   help-info: "&a/dyrtp info &7- Ver adónde te envía /rtp, su precio y tu tiempo de espera"
+  help-menu: "&a/dyrtp menu &7- Abrir una ventana con todas tus opciones de RTP"
   help-footer: "&8» &7Pulsa &fTAB &7después de &f/rtp &7para ver todas las opciones."
 admin:
   global-language-changed: "{prefix} &aEl modo de idioma del servidor ahora es &f{language}&a."
@@ -69,6 +70,7 @@ admin:
   test-started: "{prefix} &7Probando una búsqueda en &f{world}&7..."
   test-found: "{prefix} &aLugar seguro en &f{world}&a encontrado en X: &f{x} &aY: &f{y} &aZ: &f{z}&a tras &f{attempts}&a intentos en &f{ms} ms&a."
   test-failed: "{prefix} &cNo se encontró un lugar seguro en &f{world}&c tras &f{attempts}&c intentos en &f{ms} ms&c."
+  test-timing: "{prefix} &7Chunks cargados: &f{loads}&7. Espera de chunks: &f{wait} ms&7. Revisión de bloques: &f{check} ms&7."
   help:
     - "&8&m----------&r &aDyRTP &fAdmin &8&m----------"
     - "&a/dyrtp admin economy <on|off> &7- Activar o desactivar los teletransportes de pago"
@@ -308,3 +310,11 @@ info:
   daily: "&8» &7Usos restantes hoy: &f{left}&7/&f{limit}"
   back: "&8» &7Camino de vuelta: &aabierto &8(&f/rtp back&8)"
   footer: "&8&m                                        "
+menu:
+  disabled: "{prefix} &cEl menú de RTP está desactivado en este servidor."
+  title: "&2Teletransporte aleatorio"
+  random: "&aTeletransporte aleatorio"
+  near: "&aCerca"
+  far: "&aLejos"
+  back: "&eVolver a donde estabas"
+  world: "&aMundo: &f{world}"

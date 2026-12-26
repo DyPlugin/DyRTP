@@ -34,17 +34,44 @@ public class LocationFinder {
     private final ChunkLoader chunkLoader;
     private final SafeLocationChecker safeLocationChecker;
     private final Set<CompletableFuture<SearchResult>> searches = ConcurrentHashMap.newKeySet();
+    /** Searches for ready spots. They never use up a player's place under max-concurrent-searches. */
+    private final Set<CompletableFuture<SearchResult>> backgroundSearches = ConcurrentHashMap.newKeySet();
     private final UnsafeChunkMemory memory = new UnsafeChunkMemory();
+    private final RecentDestinations recent;
 
     public LocationFinder(DyRTP plugin, ProtectionService protection) {
         this.plugin = plugin;
         this.protection = protection;
         this.chunkLoader = new ChunkLoader(plugin);
         this.safeLocationChecker = new SafeLocationChecker();
+        this.recent = new RecentDestinations(plugin);
     }
 
     public CompletableFuture<SearchResult> find(World world, Location origin) {
         return find(world, origin, null);
+    }
+
+    /** A search nobody waits for (ready spots): normal chunk priority, and its own place next to the players' searches. */
+    public CompletableFuture<SearchResult> findInBackground(World world) {
+        return start(world, null, null, profile -> profile, true);
+    }
+
+    /** Remembers where a player was sent, for rtp.safety.avoid-recent-radius. */
+    public void remember(Location destination) {
+        recent.add(destination);
+    }
+
+    /** True when a place is too close to one of the last destinations; always false while avoid-recent-radius is 0. */
+    public boolean nearRecent(Location place) {
+        int radius = recent.radius();
+        return radius > 0 && place.getWorld() != null
+                && nearPlayer(recent.positions(place.getWorld().getUID()), place.getX(), place.getZ(), radius);
+    }
+
+    /** Forgets what was learned about a world: it was unloaded and may come back with other terrain. */
+    public void forget(World world) {
+        memory.forget(world.getUID());
+        recent.forget(world.getUID());
     }
 
     /** Chunks remembered as unsafe terrain across searches. */
@@ -64,27 +91,29 @@ public class LocationFinder {
 
     /** maxRadius above 0 replaces the world's farthest distance for this search (dyrtp.radius.<blocks>). */
     public CompletableFuture<SearchResult> find(World world, Location origin, String biome, int maxRadius) {
-        return start(world, origin, biome, profile -> profile.withMaxRadius(maxRadius));
+        return start(world, origin, biome, profile -> profile.withMaxRadius(maxRadius), false);
     }
 
     /** Searches between two distances from the world's center, for /rtp near and /rtp far. */
     public CompletableFuture<SearchResult> findBetween(World world, Location origin, int minRadius, int maxRadius) {
-        return start(world, origin, null, profile -> profile.withRadii(minRadius, maxRadius));
+        return start(world, origin, null, profile -> profile.withRadii(minRadius, maxRadius), false);
     }
 
-    private CompletableFuture<SearchResult> start(World world, Location origin, String biome, UnaryOperator<WorldProfile> shape) {
+    private CompletableFuture<SearchResult> start(World world, Location origin, String biome, UnaryOperator<WorldProfile> shape,
+                                                  boolean background) {
         CompletableFuture<SearchResult> future = new CompletableFuture<>();
         runMain(() -> {
             try {
                 FileConfiguration config = plugin.getConfig();
                 int maximum = Math.max(1, Math.min(64, config.getInt("rtp.search.max-concurrent-searches", 16)));
-                if (searches.size() >= maximum || !plugin.isEnabled()) {
+                Set<CompletableFuture<SearchResult>> running = background ? backgroundSearches : searches;
+                if (running.size() >= maximum || !plugin.isEnabled()) {
                     // Not a failed search: the server is already running as many searches as allowed.
                     future.complete(new SearchResult(null, 0, true));
                     return;
                 }
-                searches.add(future);
-                future.whenComplete((result, error) -> searches.remove(future));
+                running.add(future);
+                future.whenComplete((result, error) -> running.remove(future));
                 WorldProfile profile = shape.apply(WorldProfile.load(plugin, world));
                 SearchState state = new SearchState(profile, SafetyRules.load(plugin, profile).withBiome(biome), protection.snapshot(), origin, future);
                 state.maxAttempts = biome == null
@@ -95,7 +124,13 @@ public class LocationFinder {
                 state.preferLoadedChunks = config.getBoolean("rtp.search.prefer-loaded-chunks", true);
                 state.waitForPreload = config.getBoolean("rtp.search.wait-for-preload", false);
                 state.avoidPlayersRadius = avoidPlayersRadius();
-                state.columnsPerChunk = Math.max(1, Math.min(16, config.getInt("rtp.search.columns-per-chunk", 4)));
+                state.background = background;
+                // A Nether column fails far more often than a surface column, and loading another chunk costs the most.
+                state.columnsPerChunk = Math.max(1, Math.min(16, world.getEnvironment() == World.Environment.NETHER
+                        ? config.getInt("rtp.search.nether-columns-per-chunk", 8)
+                        : config.getInt("rtp.search.columns-per-chunk", 4)));
+                state.recentRadius = recent.radius();
+                if (state.recentRadius > 0) state.recent = recent.positions(state.worldId);
                 // A biome search rejects good terrain of other biomes; it must not teach plain searches anything.
                 state.memoryLimit = biome == null ? Math.max(0, Math.min(100_000, config.getInt("rtp.search.remember-unsafe-chunks", 4096))) : 0;
                 if (state.worldId == null) state.memoryLimit = 0;
@@ -104,6 +139,7 @@ public class LocationFinder {
                         ? config.getLong("rtp.search.timeout-seconds", 30)
                         : config.getLong("biome-selection.timeout-seconds", 60)));
                 future.orTimeout(timeout, TimeUnit.SECONDS);
+                logSlowSearch(state, config.getInt("rtp.search.slow-log-ms", 0));
                 attemptSafely(state);
             } catch (RuntimeException error) {
                 future.completeExceptionally(error);
@@ -124,7 +160,18 @@ public class LocationFinder {
      */
     public CompletableFuture<Boolean> checkLoaded(Location target, Location origin) {
         return chunkLoader.load(target.getWorld(), target.getBlockX() >> 4, target.getBlockZ() >> 4)
-                .thenCompose(chunk -> plugin.scheduler().supplyAt(target, () -> isSafeNow(target, origin)));
+                .thenCompose(chunk -> plugin.scheduler().supplyAt(target, () -> {
+                    holdLoaded(target.getWorld(), target.getBlockX() >> 4, target.getBlockZ() >> 4);
+                    return isSafeNow(target, origin);
+                }));
+    }
+
+    /**
+     * Folia 26.x releases an asynchronously loaded chunk before the next tick of its region, so the final check saw an
+     * unloaded chunk and refused every place. The thread that owns the region may load it again at once, from memory.
+     */
+    static void holdLoaded(World world, int chunkX, int chunkZ) {
+        if (!world.isChunkLoaded(chunkX, chunkZ)) world.getChunkAt(chunkX, chunkZ);
     }
 
     /** Fresh checks on the server thread; never trusts the search's claim cache. */
@@ -200,6 +247,12 @@ public class LocationFinder {
                 continue;
             }
 
+            // Keeping away from recent destinations is a preference: the second half of the attempts ignores it.
+            if (state.recentRadius > 0 && state.attempts <= Math.max(1, maxAttempts / 2)
+                    && nearPlayer(state.recent, candidate.x + 0.5D, candidate.z + 0.5D, state.recentRadius)) {
+                continue;
+            }
+
             // Terrain seen as unsafe by an earlier search: skipped without loading the chunk again.
             if (state.memoryLimit > 0 && memory.isUnsafe(worldId, chunkX, chunkZ)) {
                 continue;
@@ -221,10 +274,15 @@ public class LocationFinder {
 
             state.inFlight++;
             Location owner = new Location(world, candidate.x + 0.5D, 64, candidate.z + 0.5D);
-            chunkLoader.load(world, chunkX, chunkZ).whenComplete((chunk, throwable) ->
+            state.chunkLoads++;
+            long asked = System.nanoTime();
+            // True while load(...) is still on the stack: a chunk that was ready at once completes inline.
+            boolean[] inline = {true};
+            (state.background ? chunkLoader.loadInBackground(world, chunkX, chunkZ) : chunkLoader.load(world, chunkX, chunkZ)).whenComplete((chunk, throwable) ->
                     // The candidate is checked on the thread that owns it; the search continues on the main or global thread.
                     plugin.scheduler().runAt(owner, () -> {
                         state.inFlight--;
+                        state.waitNanos += System.nanoTime() - asked;
                         if (state.future.isDone() || state.completing || !plugin.isEnabled()) {
                             return;
                         }
@@ -236,6 +294,10 @@ public class LocationFinder {
                             Location safe = checkCandidate(state, candidate);
                             if (safe != null) {
                                 completeFound(state, safe);
+                            } else if (!inline[0] && !Scheduler.FOLIA && state.withoutTick < 16 && state.attempts < maxAttempts) {
+                                // The chunk came in between two ticks: ask for the next one now instead of up to 50 ms later.
+                                state.withoutTick++;
+                                attemptSafely(state);
                             } else {
                                 continueSearch(state, maxAttempts);
                             }
@@ -243,6 +305,7 @@ public class LocationFinder {
                             state.future.completeExceptionally(error);
                         }
                     }));
+            inline[0] = false;
             // Check this candidate before generating another chunk. The batch budget
             // still bounds cheap checks of loaded or rejected candidates per tick.
             return;
@@ -258,19 +321,29 @@ public class LocationFinder {
             return;
         }
         if (state.attempts >= maxAttempts) {
-            state.future.complete(new SearchResult(null, state.attempts));
+            state.future.complete(new SearchResult(null, state.attempts, false, state.timing()));
             return;
         }
+        state.withoutTick = 0;
         if (Scheduler.FOLIA) plugin.scheduler().runGlobal(() -> attemptSafely(state));
         else plugin.getServer().getScheduler().runTask(plugin, () -> attemptSafely(state));
     }
 
     /**
      * Checks the candidate column and, when it fails, a few more random columns of the same chunk: the chunk is loaded
-     * already, so these checks are cheap compared with loading another chunk. A chunk whose sampled columns were all
-     * unsafe terrain is remembered, so later searches skip it without loading it.
+     * already, so these checks are cheap compared with loading another chunk. A chunk whose planned columns were all
+     * checked and all unsafe terrain is remembered, so later searches skip it without loading it.
      */
     private Location checkCandidate(SearchState state, Candidate candidate) {
+        long started = System.nanoTime();
+        try {
+            return checkColumns(state, candidate);
+        } finally {
+            state.checkNanos += System.nanoTime() - started;
+        }
+    }
+
+    private Location checkColumns(SearchState state, Candidate candidate) {
         // The world border was checked when the candidate was picked.
         boolean onlyTerrain = true;
         Location safe = safeLocationChecker.findSafeInsideBorder(state.profile, state.rules, candidate.x, candidate.z);
@@ -291,11 +364,18 @@ public class LocationFinder {
             for (int i = 0; i < extra; i++) {
                 int x = (chunkX << 4) + random.nextInt(16);
                 int z = (chunkZ << 4) + random.nextInt(16);
-                if (!area.contains(x, z)) continue;
+                // A skipped column says nothing about the terrain: a chunk at the edge of /rtp near may be fine for /rtp.
+                if (!area.contains(x, z)) {
+                    onlyTerrain = false;
+                    continue;
+                }
                 probe.setX(x + 0.5D);
                 probe.setZ(z + 0.5D);
-                if (border != null && !border.isInside(probe)) continue;
-                if (state.avoidPlayersRadius > 0 && nearPlayer(state.players, x + 0.5D, z + 0.5D, state.avoidPlayersRadius)) continue;
+                if (border != null && !border.isInside(probe)
+                        || state.avoidPlayersRadius > 0 && nearPlayer(state.players, x + 0.5D, z + 0.5D, state.avoidPlayersRadius)) {
+                    onlyTerrain = false;
+                    continue;
+                }
                 Location spot = safeLocationChecker.findSafeInsideBorder(state.profile, state.rules, x, z);
                 if (spot == null) continue;
                 Location accepted = accept(state, spot);
@@ -315,16 +395,30 @@ public class LocationFinder {
     private void completeFound(SearchState state, Location safe) {
         state.completing = true;
         if (!state.waitForPreload) {
-            state.future.complete(new SearchResult(safe, state.attempts));
-            chunkLoader.preload(safe.getWorld(), safe.getBlockX() >> 4, safe.getBlockZ() >> 4);
+            state.future.complete(new SearchResult(safe, state.attempts, false, state.timing()));
+            chunkLoader.preload(safe.getWorld(), safe.getBlockX() >> 4, safe.getBlockZ() >> 4, false);
             return;
         }
-        chunkLoader.preload(safe.getWorld(), safe.getBlockX() >> 4, safe.getBlockZ() >> 4)
+        chunkLoader.preload(safe.getWorld(), safe.getBlockX() >> 4, safe.getBlockZ() >> 4, !state.background)
                 .whenComplete((ignored, preloadError) -> runMain(() -> {
                     if (!state.future.isDone()) {
-                        state.future.complete(new SearchResult(safe, state.attempts));
+                        state.future.complete(new SearchResult(safe, state.attempts, false, state.timing()));
                     }
                 }));
+    }
+
+    /** With rtp.search.slow-log-ms above 0, one console line for every search that takes at least that long. */
+    private void logSlowSearch(SearchState state, int limit) {
+        if (limit <= 0) return;
+        state.future.whenComplete((result, error) -> {
+            SearchTiming timing = state.timing();
+            if (timing.totalMillis() < limit) return;
+            String outcome = result != null && result.location() != null ? "found" : error == null ? "nothing found"
+                    : error instanceof java.util.concurrent.TimeoutException ? "timed out" : "cancelled";
+            plugin.getLogger().info("RTP search in " + state.profile.world().getName() + (state.background ? " (ready spot)" : "")
+                    + ": " + timing.totalMillis() + " ms, " + state.attempts + " attempts, " + timing.chunkLoads()
+                    + " chunk loads (" + timing.waitMillis() + " ms waiting), " + timing.checkMillis() + " ms checking blocks, " + outcome + ".");
+        });
     }
 
     private boolean chunkProtected(SearchState state, int chunkX, int chunkZ) {
@@ -507,6 +601,16 @@ public class LocationFinder {
         private volatile int columnsPerChunk = 1;
         private volatile int memoryLimit;
         private volatile Area area;
+        private volatile boolean background;
+        private volatile int recentRadius;
+        private volatile double[] recent = NO_PLAYERS;
+        /** Chunks asked for since the last tick without waiting for the next one. */
+        private volatile int withoutTick;
+        // One step of a search runs at a time, so plain additions on volatile fields lose nothing.
+        private volatile int chunkLoads;
+        private volatile long waitNanos;
+        private volatile long checkNanos;
+        private final long startedAt = System.nanoTime();
         private final UUID worldId;
 
         private SearchState(WorldProfile profile, SafetyRules rules, ProtectionSnapshot protection, Location origin, CompletableFuture<SearchResult> future) {
@@ -518,10 +622,18 @@ public class LocationFinder {
             this.probe = new Location(profile.world(), 0, 64, 0);
             this.worldId = profile.world().getUID();
         }
+
+        private SearchTiming timing() {
+            return new SearchTiming(chunkLoads, waitNanos / 1_000_000L, checkNanos / 1_000_000L, (System.nanoTime() - startedAt) / 1_000_000L);
+        }
     }
 
-    /** busy: no search ran because max-concurrent-searches were already running. */
-    public record SearchResult(Location location, int attempts, boolean busy) {
+    /** busy: no search ran because max-concurrent-searches were already running. timing is null when no search ran. */
+    public record SearchResult(Location location, int attempts, boolean busy, SearchTiming timing) {
+        public SearchResult(Location location, int attempts, boolean busy) {
+            this(location, attempts, busy, null);
+        }
+
         public SearchResult(Location location, int attempts) {
             this(location, attempts, false);
         }

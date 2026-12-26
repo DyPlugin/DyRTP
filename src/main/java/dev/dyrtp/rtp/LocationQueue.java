@@ -43,7 +43,8 @@ public class LocationQueue {
 
     /**
      * A ready spot for a plain RTP from {@code origin}, or null. Spots closer to the player than the minimum
-     * distance are skipped. Taking a spot starts finding a replacement.
+     * distance, or close to a recent destination, are skipped. The caller refills the queue once the player's own search
+     * is over, so the two never compete for chunk loading.
      */
     public Location take(World world, Location origin) {
         if (size() == 0) return null;
@@ -53,15 +54,27 @@ public class LocationQueue {
             int minimum = Math.max(0, plugin.getConfig().getInt("rtp.safety.min-distance-from-current", 250));
             for (var iterator = queue.iterator(); iterator.hasNext(); ) {
                 Location spot = iterator.next();
-                if (origin == null || !world.equals(origin.getWorld()) || spot.distanceSquared(origin) >= (double) minimum * minimum) {
+                if (origin == null || !world.equals(origin.getWorld()) || farEnough(spot, origin, minimum)) {
+                    if (finder.nearRecent(spot)) continue;
                     iterator.remove();
                     found = spot.clone();
                     break;
                 }
             }
         }
-        refill(world);
         return found;
+    }
+
+    /** Horizontal distance, like the search's own check. */
+    private static boolean farEnough(Location spot, Location origin, int minimum) {
+        double dx = spot.getX() - origin.getX();
+        double dz = spot.getZ() - origin.getZ();
+        return dx * dx + dz * dz >= (double) minimum * minimum;
+    }
+
+    /** Drops a world's spots: they belong to a world object that is gone after an unload. */
+    public void forget(World world) {
+        spots.remove(world.getUID());
     }
 
     /** Searches for spots in the background until the world has rtp.queue.size of them. One search per world at a time. */
@@ -74,9 +87,11 @@ public class LocationQueue {
         }
         if (!filling.add(world.getUID())) return;
         long started = generation;
-        finder.find(world, null).whenComplete((result, error) -> {
+        finder.findInBackground(world).whenComplete((result, error) -> {
+            // After clear() the mark belongs to a newer search; removing it would start two searches at once.
+            if (started != generation) return;
             filling.remove(world.getUID());
-            if (started != generation || !plugin.isEnabled()) return;
+            if (!plugin.isEnabled() || spots.get(world.getUID()) != queue) return;
             boolean added = false;
             if (error == null && result != null && result.location() != null) {
                 synchronized (queue) {

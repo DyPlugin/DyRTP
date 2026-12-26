@@ -62,6 +62,7 @@ general:
     - "&8&m--------------------------------"
   help-header-v2: "&8&m        &r &a&lDyRTP &8• &7Zufallsteleport &8&m        "
   help-info: "&a/dyrtp info &7- Sehen, wohin /rtp dich schickt, was es kostet und wie lange du warten musst"
+  help-menu: "&a/dyrtp menu &7- Ein Fenster mit allen deinen RTP-Möglichkeiten öffnen"
   help-footer: "&8» &7Drücke &fTAB &7nach &f/rtp&7, um alle Optionen zu sehen."
 admin:
   global-language-changed: "{prefix} &aDer Sprachmodus des Servers ist jetzt &f{language}&a."
@@ -69,6 +70,7 @@ admin:
   test-started: "{prefix} &7Teste eine Suche in &f{world}&7..."
   test-found: "{prefix} &aSicherer Ort in &f{world}&a gefunden bei X: &f{x} &aY: &f{y} &aZ: &f{z}&a nach &f{attempts}&a Versuchen in &f{ms} ms&a."
   test-failed: "{prefix} &cKein sicherer Ort in &f{world}&c nach &f{attempts}&c Versuchen in &f{ms} ms&c."
+  test-timing: "{prefix} &7Geladene Chunks: &f{loads}&7. Warten auf Chunks: &f{wait} ms&7. Blöcke prüfen: &f{check} ms&7."
   help:
     - "&8&m----------&r &aDyRTP &fAdmin &8&m----------"
     - "&a/dyrtp admin economy <on|off> &7- Bezahlte Teleports ein- oder ausschalten"
@@ -308,3 +310,11 @@ info:
   daily: "&8» &7Heute übrig: &f{left}&7/&f{limit}"
   back: "&8» &7Rückweg: &aoffen &8(&f/rtp back&8)"
   footer: "&8&m                                        "
+menu:
+  disabled: "{prefix} &cDas RTP-Menü ist auf diesem Server ausgeschaltet."
+  title: "&2Zufällige Teleportation"
+  random: "&aZufällig teleportieren"
+  near: "&aIn der Nähe"
+  far: "&aWeit weg"
+  back: "&eZurück zum vorherigen Ort"
+  world: "&aWelt: &f{world}"

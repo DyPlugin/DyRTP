@@ -172,6 +172,12 @@ public class PlayerEventListener implements Listener {
         }
     }
 
+    /** Ready spots, remembered chunks and return points of an unloaded world are dropped. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldUnload(org.bukkit.event.world.WorldUnloadEvent event) {
+        rtpService.forgetWorld(event.getWorld());
+    }
+
     private void cancelAutomatic(Player player) {
         AutomaticRtp operation = automaticTasks.remove(player.getUniqueId());
         if (operation != null && operation.task != null) operation.task.cancel();

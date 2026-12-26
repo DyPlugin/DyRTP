@@ -121,10 +121,12 @@ class LocationFinderTest {
             verify(f.loaders.constructed().get(0)).load(f.world, 2, 2);
             verify(regions, never()).supplyAt(any(), any());
             assertFalse(check.isDone(), "the check waits until the unloaded destination chunk is loaded again");
-            loaded.set(true);
+            // Folia 26.x has released the chunk again by the time the check runs; reading it there brings it back.
+            when(f.world.getChunkAt(2, 2)).thenAnswer(call -> { loaded.set(true); return mock(Chunk.class); });
             f.chunk.complete(mock(Chunk.class));
             verify(regions).supplyAt(eq(target), any());
-            verify(f.world).isChunkLoaded(2, 2);
+            verify(f.world).getChunkAt(2, 2);
+            assertTrue(loaded.get());
             assertTrue(check.isDone());
         }
     }

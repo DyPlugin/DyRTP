@@ -116,14 +116,16 @@ class Release150Test {
     @Test void chunksOfUnsafeTerrainAreRememberedAndSkippedByTheNextSearch() {
         try (Terrain t = new Terrain()) {
             t.config.set("rtp.search.max-attempts", 1);
+            t.config.set("rtp.default-world.max-radius", 30); // Chunk 0, 0 and its neighbours lie inside.
             when(t.world.getHighestBlockYAt(anyInt(), anyInt(), any(HeightMap.class))).thenReturn(400);
             LocationFinder finder = t.finder();
-            assertNull(finder.find(t.world, null).join().location());
-            assertEquals(1, finder.memory().size());
-            var second = finder.find(t.world, null).join();
-            assertNull(second.location());
-            assertEquals(1, second.attempts());
-            verify(t.world, times(1)).getChunkAt(anyInt(), anyInt());
+            for (int i = 0; i < 2000 && !finder.memory().isUnsafe(t.world.getUID(), 0, 0); i++) {
+                assertNull(finder.find(t.world, null).join().location());
+            }
+            assertTrue(finder.memory().isUnsafe(t.world.getUID(), 0, 0));
+            clearInvocations(t.world);
+            for (int i = 0; i < 200; i++) assertNull(finder.find(t.world, null).join().location());
+            verify(t.world, never()).getChunkAt(0, 0);
             finder.clearMemory();
             assertEquals(0, finder.memory().size());
         }
@@ -651,7 +653,7 @@ class Release150Test {
     }
 
     /** A real search over a mocked, fully loaded flat world: stone at y 63, air above. */
-    private static final class Terrain implements AutoCloseable {
+    static final class Terrain implements AutoCloseable {
         final DyRTP plugin = TestPlugins.plugin();
         final YamlConfiguration config = new YamlConfiguration();
         final World world = mock(World.class);
@@ -703,7 +705,7 @@ class Release150Test {
     }
 
     /** RtpService with a mocked search that finds a spot that stays safe. */
-    private static final class Service implements AutoCloseable {
+    static final class Service implements AutoCloseable {
         final DyRTP plugin = TestPlugins.plugin();
         final YamlConfiguration config = new YamlConfiguration();
         final Player player = mock(Player.class);
@@ -743,6 +745,7 @@ class Release150Test {
             result = CompletableFuture.completedFuture(new LocationFinder.SearchResult(spot, 1));
             finder = mockConstruction(LocationFinder.class, (mock, context) -> {
                 when(mock.find(any(), any())).thenAnswer(call -> result);
+                when(mock.findInBackground(any())).thenAnswer(call -> result);
                 when(mock.find(any(), any(), any())).thenAnswer(call -> result);
                 when(mock.find(any(), any(), any(), anyInt())).thenAnswer(call -> result);
                 when(mock.isSafeNow(any(), any())).thenReturn(true);

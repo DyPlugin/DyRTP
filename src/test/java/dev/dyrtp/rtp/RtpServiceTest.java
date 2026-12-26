@@ -446,6 +446,7 @@ class RtpServiceTest {
             bukkit.when(Bukkit::getPluginManager).thenReturn(pluginManager);
             finder = mockConstruction(LocationFinder.class, (mock, context) -> {
                 when(mock.find(any(), any())).thenReturn(result);
+                when(mock.findInBackground(any())).thenReturn(result);
                 when(mock.find(any(), any(), any())).thenAnswer(call -> mock.find(call.getArgument(0), call.getArgument(1)));
                 when(mock.find(any(), any(), any(), anyInt())).thenAnswer(call -> mock.find(call.getArgument(0), call.getArgument(1)));
             });

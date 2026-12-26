@@ -33,6 +33,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
     private final PlayerDataStore playerDataStore;
     /** Corners picked with /dyrtp admin portal pos1|pos2, per administrator. */
     private final Map<java.util.UUID, org.bukkit.Location[]> portalCorners = new java.util.concurrent.ConcurrentHashMap<>();
+    private dev.dyrtp.menu.RtpMenu menu;
 
     public DyRtpCommand(
             DyRTP plugin,
@@ -48,6 +49,11 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         this.playerDataStore = playerDataStore;
     }
 
+    /** The /rtp menu window; without it the menu subcommand is unknown. */
+    public void setMenu(dev.dyrtp.menu.RtpMenu menu) {
+        this.menu = menu;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (matches(command.getName(), "dyra") || matches(label, "dyra")) {
@@ -61,6 +67,10 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         }
         if (matches(command.getName(), "forcertp") || matches(label, "forcertp", "rtpforce")) {
             return forceRtp(sender, args, 0);
+        }
+        if (args.length == 0 && menu != null && dev.dyrtp.menu.RtpMenu.opensWithRtp(plugin, sender)) {
+            menu.open((Player) sender);
+            return true;
         }
         if (args.length == 0 || matches(args[0], "rtp", "ışınlan", "isinlan", "rastgele")) {
             return rtp(sender);
@@ -109,6 +119,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         if (matches(args[0], "info", "bilgi", "durum")) {
             return info(sender);
         }
+        if (menu != null && matches(args[0], "menu", "menü", "gui")) {
+            return menu(sender);
+        }
         if (args.length == 1 && WorldChoices.match(plugin, sender, args[0]) != null) {
             return world(sender, args[0]);
         }
@@ -127,6 +140,20 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         rtpService.request(player, RtpCause.COMMAND);
+        return true;
+    }
+
+    /** /dyrtp menu: the window with every RTP choice the player has. */
+    private boolean menu(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            messages.send(sender, "general.player-only");
+        } else if (!sender.hasPermission("dyrtp.use")) {
+            messages.send(sender, "general.no-permission");
+        } else if (!dev.dyrtp.menu.RtpMenu.available(plugin, sender)) {
+            messages.send(sender, "menu.disabled");
+        } else {
+            menu.open(player);
+        }
         return true;
     }
 
@@ -328,12 +355,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
     }
 
     private static String rtpPlatform() {
-        try {
-            Class.forName("io.papermc.paper.configuration.Configuration");
-            return "Paper";
-        } catch (ClassNotFoundException | LinkageError notPaper) {
-            return "Spigot";
-        }
+        // Paper and Purpur answer with their own name; Spigot answers CraftBukkit.
+        String name = Bukkit.getName();
+        return name == null || name.isBlank() || name.equals("CraftBukkit") ? "Spigot" : name;
     }
 
     /** /dyrtp admin test [world]: runs one search and reports how long it took; nobody is teleported. */
@@ -361,6 +385,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
                     messages.send(sender, "admin.test-failed", Map.of("{world}", name,
                             "{attempts}", String.valueOf(result == null ? 0 : result.attempts()), "{ms}", millis));
                 }
+                var timing = result == null ? null : result.timing();
+                if (timing != null) messages.send(sender, "admin.test-timing", Map.of("{loads}", String.valueOf(timing.chunkLoads()),
+                        "{wait}", String.valueOf(timing.waitMillis()), "{check}", String.valueOf(timing.checkMillis())));
             };
             // Folia: a player hears back on their own thread, the console on the global one.
             if (sender instanceof Player player) plugin.scheduler().runFor(player, report);
@@ -417,7 +444,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
                 messages.send(sender, "portals.need-corners");
                 return true;
             }
-            if (!corners[0].getWorld().equals(corners[1].getWorld())) {
+            if (!sameLoadedWorld(corners[0], corners[1])) {
                 messages.send(sender, "portals.same-world");
                 return true;
             }
@@ -442,6 +469,15 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
         }
         messages.send(sender, "portals.usage");
         return true;
+    }
+
+    /** False as well when a corner's world was unloaded meanwhile; Location#getWorld throws then. */
+    private static boolean sameLoadedWorld(org.bukkit.Location first, org.bukkit.Location second) {
+        try {
+            return first.getWorld() != null && first.getWorld().equals(second.getWorld());
+        } catch (IllegalArgumentException unloaded) {
+            return false;
+        }
     }
 
     /** /dyrtp group [player | join | decline | leave]: travel together with your next RTP. */
@@ -534,7 +570,7 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
                 net.md_5.bungee.api.chat.TextComponent join = new net.md_5.bungee.api.chat.TextComponent(
                         net.md_5.bungee.api.chat.TextComponent.fromLegacyText(messages.get(target, "group.join-button")));
                 join.setClickEvent(new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND,
-                        (turkish ? "/dyrtp:dyrtp grup katil " : "/dyrtp:dyrtp group join ") + token));
+                        (turkish ? "/dyrtp:dyrtp grup katıl " : "/dyrtp:dyrtp group join ") + token));
                 net.md_5.bungee.api.chat.TextComponent decline = new net.md_5.bungee.api.chat.TextComponent(
                         net.md_5.bungee.api.chat.TextComponent.fromLegacyText(messages.get(target, "group.decline-button")));
                 decline.setClickEvent(new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND,
@@ -601,6 +637,9 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
             }
             if (infoChoice(sender)) {
                 messages.send(sender, "general.help-info");
+            }
+            if (menu != null && dev.dyrtp.menu.RtpMenu.available(plugin, sender)) {
+                messages.send(sender, "general.help-menu");
             }
             messages.send(sender, "general.help-language");
         }
@@ -934,12 +973,13 @@ public class DyRtpCommand implements CommandExecutor, TabCompleter {
                 }
                 if (statsChoice(sender)) words.add(tr ? "istatistik" : "stats");
                 if (infoChoice(sender)) words.add(tr ? "bilgi" : "info");
+                if (menu != null && dev.dyrtp.menu.RtpMenu.available(plugin, sender)) words.add(tr ? "menü" : "menu");
             }
             if (sender.hasPermission("dyrtp.admin")) words.add("admin");
             return startsWith(args[0], words);
         }
         if (args.length == 2 && matches(args[0], "group", "grup", "party") && sender.hasPermission("dyrtp.group")) {
-            List<String> words = new ArrayList<>(tr ? List.of("katil", "reddet", "ayril") : List.of("join", "decline", "leave"));
+            List<String> words = new ArrayList<>(tr ? List.of("katıl", "reddet", "ayrıl") : List.of("join", "decline", "leave"));
             Bukkit.getOnlinePlayers().stream().filter(online -> !online.equals(sender)).map(Player::getName).forEach(words::add);
             return startsWith(args[1], words);
         }

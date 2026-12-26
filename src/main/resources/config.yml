@@ -47,6 +47,8 @@ rtp:
   #     # Own price and cooldown (seconds) for RTP into this world; rank permissions still replace them.
   #     price: 250
   #     cooldown: 600
+  #     # Own warmup in seconds; 0 teleports at once.
+  #     warmup: 10
   search:
     # Maximum candidate attempts per request: 1-10000. Higher values do more work.
     max-attempts: 240
@@ -63,10 +65,13 @@ rtp:
     # Paper/Purpur async chunk loading is used when available; Spigot falls back safely.
     prefer-async-chunks: true
     # Paper, Purpur and Folia: candidate chunks are loaded with priority, so a waiting player gets an answer sooner.
+    # Ready spots and the neighbour chunks after a teleport always load with normal priority.
     urgent-chunks: true
     # When a loaded candidate chunk fails, this many random columns of it are checked in total before another chunk
     # is loaded: 1-16. Checking a loaded chunk is far cheaper than loading a new one.
     columns-per-chunk: 4
+    # The same for the Nether, where a column fails far more often: 1-16.
+    nether-columns-per-chunk: 8
     # Chunks whose checked columns were all unsafe terrain (ocean, lava, leaves...) are skipped by later searches for
     # 10 minutes instead of being loaded again: 0-100000 chunks remembered; 0 turns it off. Reload forgets them.
     remember-unsafe-chunks: 4096
@@ -75,6 +80,9 @@ rtp:
     # If true, DyRTP waits for nearby preload chunks before teleporting.
     # Disable this for faster RTP; the target chunk is still loaded before teleporting.
     wait-for-preload: false
+    # Writes one console line for every search that takes at least this many milliseconds: attempts, chunk loads,
+    # time spent waiting for chunks and time spent checking blocks. 0-300000; 0 turns it off.
+    slow-log-ms: 0
   queue:
     # Safe spots found ahead of time per world, so /rtp teleports without searching first: 0-20; 0 turns it off.
     # Every spot is checked again before the teleport; biome choice and rank distances always search live.
@@ -91,6 +99,15 @@ rtp:
     # Keep destinations at least this many blocks away from other players: 0-512; 0 turns it off.
     # Spectators and the player asking are not counted. Checked again just before the teleport.
     avoid-players-radius: 0
+    # Keep new destinations at least this many blocks away from the last places DyRTP sent players to: 0-10000;
+    # 0 turns it off. The second half of a search's attempts ignores it, so a small area still finds a spot.
+    avoid-recent-radius: 0
+    # How many places are remembered per world: 1-1000. They are forgotten at a restart.
+    avoid-recent-count: 50
+    # Never land on or in blocks that hurt or drop a player and are easy to miss in a blacklist: brittle ice, icicles,
+    # sulfur spikes, potent sulfur, pointed dripstone, big dripleaves, wither roses and portals. Blocks the server's
+    # Minecraft version does not have are skipped.
+    built-in-hazards: true
     # Optional ravine/steep-hole check. 0 keeps RTP fast; raise to 1-2 for stricter terrain checks.
     nearby-surface-radius: 0
     max-nearby-surface-drop: 8
@@ -138,6 +155,8 @@ warmup:
   enabled: true
   # Seconds; ignored while disabled. Movement/damage cancellation applies during this warmup.
   seconds: 3
+  # dyrtp.warmup.<seconds> permissions replace 'seconds' for a player or group; the lowest one wins.
+  permission-overrides: true
   cancel-on-move: true
   cancel-on-damage: true
   # A live countdown while waiting: a title, an action bar line and a boss bar that count down each second.
@@ -160,6 +179,8 @@ cooldown:
   per-world: false
   # dyrtp.cooldown.<seconds> permissions replace 'seconds' for a player or group; the lowest one wins.
   permission-overrides: true
+  # Keep running cooldowns in players.yml, so a restart does not end them.
+  persist: false
   # Tell players in chat when their cooldown is over and they can use /rtp again.
   notify-when-ready: false
 
@@ -184,6 +205,8 @@ arrival-effects:
   # NAME:seconds or NAME:seconds:amplifier, for example SLOW_FALLING:6 or SPEED:10:1.
   potions:
     - 'SLOW_FALLING:6'
+  # Put out fire, thaw the player, end the Freezing effect (Minecraft 26.4) and reset fall distance on arrival.
+  clear-hazards: false
   particles:
     # Particle name, for example PORTAL or REVERSE_PORTAL; empty for none.
     type: PORTAL
@@ -193,6 +216,13 @@ arrival-effects:
 info:
   # /rtp info shows a player what /rtp would do for them: world, distance, price, cooldown and uses left.
   enabled: true
+
+menu:
+  # /rtp menu opens a window with the choices a player has: plain RTP, near, far, the way back and other worlds.
+  # Near, far, back and worlds follow distance-presets, back and world-selection.
+  enabled: false
+  # A plain /rtp opens the window too, instead of teleporting right away.
+  open-with-rtp: false
 
 economy:
   # Paid RTP requires Vault plus a registered economy provider.
@@ -322,6 +352,7 @@ feedback:
   sounds:
     enabled: true
     # Common sound examples: ENTITY_CREEPER_PRIMED, ENTITY_ENDERMAN_TELEPORT, BLOCK_NOTE_BLOCK_PLING
+    # Minecraft ids such as block.note_block.pling work too.
     warmup: ENTITY_CREEPER_PRIMED
     success: ENTITY_ENDERMAN_TELEPORT
     failed: BLOCK_NOTE_BLOCK_BASS

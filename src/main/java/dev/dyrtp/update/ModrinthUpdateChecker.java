@@ -65,7 +65,7 @@ public class ModrinthUpdateChecker {
     private void check() {
         if (!checking.compareAndSet(false, true)) return;
         String current = plugin.getDescription().getVersion();
-        String game = plugin.getServer().getBukkitVersion().split("-", 2)[0];
+        String game = gameVersion(plugin.getServer().getBukkitVersion());
         String name = plugin.getServer().getName().toLowerCase(java.util.Locale.ROOT);
         String loader = name.contains("folia") ? "folia" : name.contains("purpur") ? "purpur" : name.contains("paper") ? "paper"
                 : name.contains("spigot") ? "spigot" : "bukkit";
@@ -86,6 +86,12 @@ public class ModrinthUpdateChecker {
                 plugin.getLogger().warning("Modrinth update check failed: " + exception.getMessage());
             } finally { checking.set(false); }
         });
+    }
+
+    /** "1.20.4-R0.1-SNAPSHOT" is 1.20.4; since 26.1 Paper adds its build: "26.4.1.build.90-stable" is 26.4.1. */
+    static String gameVersion(String bukkitVersion) {
+        Matcher matcher = Pattern.compile("^\\d+(?:\\.\\d+){1,2}").matcher(bukkitVersion == null ? "" : bukkitVersion);
+        return matcher.find() ? matcher.group() : String.valueOf(bukkitVersion).split("-", 2)[0];
     }
 
     private Optional<Release> fetchLatestVersion(String game, String loader) throws Exception {

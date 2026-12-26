@@ -1,51 +1,49 @@
-# DyRTP 1.5.0
+# DyRTP 1.6.0
 
-This release makes random location searches faster and lighter, adds a live warmup countdown, landing protection, arrival effects, a daily limit, a cooldown reminder and an info page, and fixes several thread-safety problems on Folia. Existing settings, translations, aliases and player data are kept, and every new behaviour stays off until you turn it on.
+This release supports Minecraft 1.20 to 26.4.1. It adds an RTP menu, cooldowns that survive a restart, a distance to recent destinations, warmups per rank and world, a clean arrival and search timing. Background work no longer competes with a waiting player's search. Folia support covers builds up to 26.3, the newest Folia build. Existing settings, translations, aliases and player data are kept.
 
 ## Added
 
-- **Warmup countdown.** With `warmup.countdown.enabled`, the warmup counts down each second in a title, an action bar line and a boss bar that empties, with a short tick sound.
-  - Each part has its own switch: `title`, `actionbar` and `bossbar` (all true once the countdown is on).
-  - `bossbar-color` (GREEN) and `bossbar-style` (SOLID) style the bar; `tick-sound` (BLOCK_NOTE_BLOCK_HAT, empty for none) needs `feedback.sounds.enabled`.
-  - Off by default; the single warmup title stays as before.
-- **Landing protection.** With `landing-protection.enabled`, players take no damage for `landing-protection.seconds` (5) after an RTP: falls, mobs, lava and other players.
-  - `end-on-attack` (true) ends the protection as soon as the player hits something.
-  - `%dyrtp_protected%` shows whether a player is protected.
-- **Arrival effects.** With `arrival-effects.enabled`, a successful RTP gives potion effects and a particle burst.
-  - `arrival-effects.potions` takes `NAME:seconds` or `NAME:seconds:amplifier` lines (default `SLOW_FALLING:6`).
-  - `arrival-effects.particles.type` (PORTAL) and `count` (40; 0 for none) set the burst. Unknown names are skipped.
-- **Daily limit.** With `daily-limit.enabled`, players get `daily-limit.uses` (10) random teleports per day; uses reset at the server's midnight and are kept in `players.yml`.
-  - `/rtp`, sign and portal teleports count; forced, first-join and death RTP never do. Only successful teleports count.
-  - `dyrtp.limit.<uses>` gives a group its own number (the highest wins); `dyrtp.bypass.limit` (operators) skips the limit.
-  - `%dyrtp_uses_left%` shows the uses left today.
-- **Cooldown reminder.** With `cooldown.notify-when-ready`, players are told in chat when their cooldown is over, with the `feedback.sounds.ready` sound (BLOCK_NOTE_BLOCK_PLING).
-- **Info page.** `/rtp info` shows a player the destination world, the distance range, the price, the cooldown, the uses left today and whether a way back is open. `info.enabled` (true) turns it off; it needs `dyrtp.use`.
-- **Admin status.** `/dyrtp admin status` shows the version and platform, ready spots per world, remembered unsafe chunks and the available protection hooks.
+- **RTP menu.** With `menu.enabled` (false), `/rtp menu` opens a window with the choices a player has: plain RTP with world, distance, price and cooldown, near, far, the way back and other worlds.
+  - It shows only what the matching commands allow, and a click checks the permission and the setting again.
+  - `menu.open-with-rtp` (false) opens the window on a plain `/rtp` too; `/rtp rtp` still teleports at once.
+- **Cooldowns that survive a restart.** With `cooldown.persist` (false), running cooldowns are also kept in `players.yml`.
+- **Distance to recent destinations.** `rtp.safety.avoid-recent-radius` (0, off) keeps new destinations at least that many blocks away from the last places DyRTP sent players to.
+  - `rtp.safety.avoid-recent-count` (50) sets how many places are remembered per world. A restart forgets them.
+  - The second half of a search's attempts ignores the distance, so a small area still finds a spot.
+- **Warmup per rank and world.** `dyrtp.warmup.<seconds>` gives a player or group its own warmup; the lowest one wins and 0 teleports at once. `rtp.worlds.<world>.warmup` sets a warmup for RTP into one world. `warmup.permission-overrides` (true) turns the permissions off.
+- **Clean arrival.** With `arrival-effects.clear-hazards` (false) and `arrival-effects.enabled`, a successful RTP puts out fire, thaws the player, ends the Freezing effect of Minecraft 26.4 and resets fall distance.
+- **Search times.** `rtp.search.slow-log-ms` (0, off) writes one console line for every search that takes at least that long: attempts, chunk loads, time spent waiting for chunks and time spent checking blocks. `/dyrtp admin test` shows the same numbers for its search.
 
 ## Changed
 
-- **Faster searches.**
-  - Paper, Purpur and Folia load candidate chunks through the server's asynchronous API directly instead of looking the method up by reflection on every chunk, and ask for priority loading (`rtp.search.urgent-chunks`, true).
-  - When a loaded candidate chunk fails, more random columns of the same chunk are checked before another chunk is loaded (`rtp.search.columns-per-chunk`, 4; 1 keeps the old one-column behaviour).
-  - Chunks whose checked columns were all unsafe terrain, such as ocean or lava, are skipped by later searches for 10 minutes instead of being loaded again (`rtp.search.remember-unsafe-chunks`, 4096 chunks; 0 turns it off). Claims, distances, players and biome searches are never remembered, and a reload forgets everything.
-  - Block data is only read for block kinds that can hold water, instead of copying every block's state. Air is accepted at once.
-  - The Nether scan reads each block of a column once instead of three times.
-  - Destination preloading no longer asks again for the destination chunk itself.
-- **Lighter messages.** The language is worked out once per message, and placeholders are filled in without copying a map for every message.
-- **Cleaner help.** Player help has a new header, an info line and a footer with a TAB tip; admin help moves to a new list (`admin.help-v7`) with the status command, so edited help lists are kept.
+- **Minecraft 26.4 and 26.4.1.**
+  - The safe-spot check rejects brittle ice, icicles, sulfur spikes, potent sulfur, pointed dripstone and big dripleaves as ground, and wither roses, portals, icicles, sulfur spikes and potent sulfur at the player's feet and head (`rtp.safety.built-in-hazards`, true). Blocks a server does not have are skipped, so the same JAR loads on 1.20.
+  - Biomes, sounds and the server name are read in a way that works while Bukkit moves these types from enums to registries. `feedback.sounds` settings also accept Minecraft ids such as `block.note_block.pling`.
+- **Priority only for waiting players.** `rtp.search.urgent-chunks` also gave priority to the neighbour chunks of the previous teleport and to the search for ready spots, so they shared the queue with the next player's search. Both now load with normal priority.
+- **Ready spots wait their turn.** The search for a new ready spot starts after the player's own search is over instead of next to it.
+- **No tick between two chunks.** On Paper and Purpur, a chunk that loaded asynchronously and failed the check is followed by the next one at once. Before, every failed chunk cost a wait of up to 50 ms for the next tick.
+- **Lighter Nether searches.** The scan ends at the bedrock roof instead of reading the 128 empty blocks above it. A world whose `min-y` lies above the roof is still scanned to its `max-y`. A loaded Nether chunk is checked at 8 columns before another chunk is loaded (`rtp.search.nether-columns-per-chunk`).
+- **Fewer biome reads.** A search without biome lists no longer reads biomes.
 
 ## Fixed
 
-- **Folia: RTP with a warmup.** For players who wait through a warmup, the destination chunk could unload before the teleport, and the final check then said no safe location was found. The chunk is now loaded again and checked on its own region thread.
-- **Folia: reload during another player's warmup.** A reload or an admin setting change cancels every warmup from the thread of whoever typed the command; removing another player's warmup blindness there failed on Folia and could stop the reload halfway. The effect is now removed on that player's own thread.
-- **Folia: protection hooks during a reload.** The hook list was cleared and refilled in place while searches on other region threads read it. It is now replaced as a whole.
-- **Folia: shared request state.** Request fields and the reload counter that region and entity threads read are now safely published between threads.
-- **Busy server message.** When `rtp.search.max-concurrent-searches` searches were already running, players were told that no safe location was found after 0 attempts. They now get `rtp.busy`, which asks them to try again in a moment.
-- **Group count.** The leader was told that the whole group came along, even when members were offline, too far away or failed to teleport. The leader now hears how many members really arrived.
-- **Cooldown memory.** Expired cooldowns were never forgotten; they are now cleaned up as new ones start.
+- **`/rtp` on Folia 26.x.** Every teleport ended with "No safe location could be found". Folia 26.x releases a loaded chunk before the final safety check, and DyRTP then refused the place. The check now keeps the chunk.
+- **Update notices on Minecraft 26.1 and newer.** Paper reports versions such as `26.4.1.build.90-stable`. The update check asked for that whole text and never found a release. It now asks for `26.4.1`.
+- **Ready spots used up a player's place.** With a low `rtp.search.max-concurrent-searches`, the background search could take the last place, and the player who asked was told that the server is busy.
+- **Two warmups for one teleport.** When a ready spot turned unsafe during the warmup, the replacement started a second warmup.
+- **Unloaded worlds.** Ready spots, remembered chunks and `/rtp back` points of an unloaded world were kept. `/rtp back` then failed with an error, and a world loaded again could use old spots.
+- **Good chunks remembered as unsafe.** A chunk at the edge of the search area, for example of `/rtp near`, could be skipped for 10 minutes after only one checked column. A chunk is now remembered only after every planned column was checked.
+- **Firefly bushes counted as fire.** Spots with a firefly bush were rejected because of the word in its name.
+- **Datapack biomes.** `/rtp biome` offered biomes of a datapack without their namespace and never found them.
+- **Groups.** Accepting an invitation to a group that filled up meanwhile removed the player from the group they were in. An invitation from a leader who left or disbanded the group could still be accepted. A group that had run out could come back with its old members.
+- **Two ready-spot searches after a reload.** The end of an old search could start a second one for the same world.
+- **API.** `DyRTPAPI.isTeleporting` now answers true during the search and the warmup too, as documented.
+- **Portal corners in an unloaded world** no longer end `/dyrtp admin portal create` with an error.
+- **Turkish group words** in TAB, buttons and the invitation use Turkish letters. The ASCII spellings are still accepted.
 
 ## Upgrading
 
-Stop the server, replace the JAR with `DyRTP-1.5.0.jar` and start it again. New settings and messages are added in every language; nothing you changed is replaced. The new search settings (`urgent-chunks`, `columns-per-chunk`, `remember-unsafe-chunks`) are on by default because they only change how fast a spot is found. The admin help gains the status command.
+Stop the server, replace the JAR with `DyRTP-1.6.0.jar` and start it again. New settings and messages are added in every language; nothing you changed is replaced. Two new settings are on by default because they only affect which spots are safe and how fast one is found: `rtp.safety.built-in-hazards` and `rtp.search.nether-columns-per-chunk` (8). `warmup.permission-overrides` is on too and does nothing until a player has a `dyrtp.warmup.<seconds>` permission.
 
-Full changelog: https://dynastyplugins.com/dyrtp/versions/1.5.0
+Full changelog: https://dynastyplugins.com/dyrtp/versions/1.6.0

@@ -81,9 +81,11 @@ public class GroupService {
         Invite invite = invites.get(player.getUniqueId());
         if (invite == null || invite.expired() || (token != null && !invite.token().equals(token))) return null;
         invites.remove(player.getUniqueId(), invite);
+        // members(...) also drops a group that ran out, so its old members do not come back with this one.
+        // A full group is noticed before the player leaves the group they are in.
+        if (members(invite.leader()).size() + 2 > maxSize()) return null;
         leave(player.getUniqueId());
         Set<UUID> members = groups.computeIfAbsent(invite.leader(), id -> ConcurrentHashMap.newKeySet());
-        if (members.size() + 2 > maxSize()) return null;
         members.add(player.getUniqueId());
         memberOf.put(player.getUniqueId(), invite.leader());
         groupExpiry.put(invite.leader(), System.currentTimeMillis() + lifetimeMillis());
@@ -99,6 +101,8 @@ public class GroupService {
 
     /** Leaves the group the player joined; a leader leaving disbands the group. Returns the old leader or null. */
     public UUID leave(UUID player) {
+        // Invitations of a leader who left, joined another group or went offline lead nowhere.
+        invites.values().removeIf(invite -> invite.leader().equals(player));
         if (groups.containsKey(player)) {
             disband(player);
             return player;

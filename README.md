@@ -4,41 +4,41 @@
 
 **Find new places. Choose your worlds. Keep exploring.**
 
-DyRTP is a command-based random teleport plugin for survival, SMP and economy servers. Help players find new places, choose where they can travel and configure each world without a GUI.
+DyRTP is a command-based random teleport plugin for survival, SMP and economy servers. Help players find new places, choose where they can travel and configure each world, with commands or an optional menu.
 
-DyRTP combines configurable world profiles, destination safety checks, optional protection hooks and economy support with a familiar command-based workflow. **Version 1.5.0** finds safe spots faster with fewer chunk loads and adds a live warmup countdown, landing protection, arrival effects, a daily limit, a cooldown reminder, an info page for players and a status page for administrators. Every new option is off until you turn it on; existing settings, aliases and player preferences are kept.
+DyRTP combines configurable world profiles, destination safety checks, optional protection hooks and economy support with a familiar command-based workflow. **Version 1.6.0** supports Minecraft 1.20 to 26.4.1, adds an RTP menu, cooldowns that survive a restart, a distance to recent destinations, warmups per rank and world and search timing, and stops background work from slowing a waiting player's search. Everything that acts by itself is off until you turn it on; existing settings, aliases and player preferences are kept.
 
 ---
 
-## New in 1.5.0
+## New in 1.6.0
 
-**Faster, lighter searches.** Paper, Purpur and Folia load candidate chunks asynchronously with priority (`rtp.search.urgent-chunks`). A loaded chunk is checked at several columns before another chunk is loaded (`rtp.search.columns-per-chunk`, 4), and chunks of unsafe terrain such as ocean are skipped by later searches for 10 minutes (`rtp.search.remember-unsafe-chunks`). Safety checks read less block data, and the Nether scan reads each block once.
+**Minecraft 1.20 to 26.4.1.** The safe-spot check knows the blocks added up to 26.4.1. Brittle ice, icicles, sulfur spikes, potent sulfur, pointed dripstone, big dripleaves, wither roses and portals are never a landing spot (`rtp.safety.built-in-hazards`). Names an older server does not have are skipped.
 
-**Warmup countdown.** With `warmup.countdown.enabled`, the warmup counts down in a title, the action bar and a boss bar, with a tick sound each second. Each part can be switched off, and the boss bar colour and style are configurable.
+**RTP menu.** With `menu.enabled`, `/rtp menu` opens a window with every choice a player has: plain RTP, near, far, the way back and other worlds. With `menu.open-with-rtp`, a plain `/rtp` opens it too.
 
-**Landing protection.** With `landing-protection.enabled`, players take no damage for `landing-protection.seconds` (5) after an RTP. It ends early when they attack (`end-on-attack`).
+**Cooldowns that survive a restart.** With `cooldown.persist`, running cooldowns are kept in `players.yml`.
 
-**Arrival effects.** With `arrival-effects.enabled`, a successful RTP gives potion effects such as `SLOW_FALLING:6` and a particle burst.
+**Spread players out.** `rtp.safety.avoid-recent-radius` keeps new destinations away from the last places DyRTP sent players to (`avoid-recent-count`, 50 per world).
 
-**Daily limit.** With `daily-limit.enabled`, players get `daily-limit.uses` (10) teleports per day, reset at midnight. `dyrtp.limit.<uses>` gives a group its own number and `dyrtp.bypass.limit` skips it. `%dyrtp_uses_left%` shows what is left.
+**Warmup per rank and world.** `dyrtp.warmup.<seconds>` gives a group its own warmup, and `rtp.worlds.<world>.warmup` sets one per world.
 
-**Cooldown reminder.** With `cooldown.notify-when-ready`, players are told when they can use `/rtp` again.
+**Clean arrival.** With `arrival-effects.clear-hazards`, an RTP puts out fire, thaws the player, ends the Freezing effect of 26.4 and resets fall distance.
 
-**Info and status.** `/rtp info` shows a player the world, distance, price, cooldown and uses left. `/dyrtp admin status` shows ready spots, remembered chunks and protection hooks.
+**Search times.** `rtp.search.slow-log-ms` writes slow searches to the console, and `/dyrtp admin test` shows chunk loads, chunk waiting time and block checking time.
 
-**Fixes.** Reloads during another player's warmup and protection hooks during a reload are now safe on Folia, a busy server says so instead of reporting a failed search, and group leaders hear how many members really arrived.
+**Less waiting.** Only a waiting player's chunks load with priority. Ready spots are searched after the player's own search. A failed chunk is followed by the next one without waiting for a tick, and the Nether scan ends at the bedrock roof.
 
 ## Choose your server build
 
 | Server | JAR |
 | --- | --- |
-| Bukkit, Spigot, Paper, Purpur, Folia | `DyRTP-1.5.0.jar` |
+| Bukkit, Spigot, Paper, Purpur, Folia | `DyRTP-1.6.0.jar` |
 
 Install **one** JAR per server. Stop the server and back up the complete DyRTP folder before replacing an older JAR. Existing world profiles, player preferences and custom translations are retained.
 
-Java 17 bytecode; use the runtime required by your server. Minecraft 1.20.x–26.x is the release listing; the 1.3.0 live checks used Paper 26.2 and Folia 1.20.4. Optional integrations must support your selected server too. Historical 1.0.0 downloads retain their original filenames.
+Java 17 bytecode; use the runtime required by your server. Supported range: Minecraft 1.20 to 26.4.1. Folia support covers builds up to 26.3, the newest Folia build. Optional integrations must support your selected server too. Historical 1.0.0 downloads retain their original filenames.
 
-[Downloads](https://github.com/DyPlugin/DyRTP/releases/tag/1.5.0) · [Compatibility notes](https://github.com/DyPlugin/DyRTP/blob/main/docs/verification.md)
+[Downloads](https://github.com/DyPlugin/DyRTP/releases/tag/1.6.0) · [Compatibility notes](https://github.com/DyPlugin/DyRTP/blob/main/docs/verification.md)
 
 ## Why DyRTP?
 
@@ -56,7 +56,7 @@ Java 17 bytecode; use the runtime required by your server. Minecraft 1.20.x–26
 
 ![DyRTP and BetterRTP median command-to-teleport time across five scenarios](docs/images/DyRTP-vs-BetterRTP-en.png)
 
-Measured with DyRTP 1.4.0 on Paper 26.1.2 with one non-OP client: DyRTP had the lower observed median and p95 in all five matched-setting samples. Each plugin completed 70 requests. These are command-to-teleport durations, not CPU/RAM measurements, and do not establish a universal speed or safety advantage. Protection and economy were disabled for the timing comparison.
+Measured with DyRTP 1.6.0 on Paper 26.1.2 with one non-OP client: DyRTP had the lower observed median and p95 in all five matched-setting samples. Each plugin completed 70 requests. These are command-to-teleport durations, not CPU/RAM measurements, and do not establish a universal speed or safety advantage. Protection and economy were disabled for the timing comparison.
 
 [Method, results and limitations](docs/betterrtp-comparison.md)
 
@@ -74,6 +74,7 @@ Measured with DyRTP 1.4.0 on Paper 26.1.2 with one non-OP client: DyRTP had the 
 | `/dyrtp back` | Return once to where you were before your last RTP (when `back` is on) |
 | `/dyrtp stats [player]` | Show how many times a player used RTP (when `stats` is on) |
 | `/dyrtp info` | Show your destination world, distance, price, cooldown and uses left |
+| `/dyrtp menu` | Open a window with every RTP choice you have (when `menu` is on) |
 | `/dyrtp language <auto/en/tr/de/es/ru>` | Save your language preference |
 | `/dyrtp confirm` | Confirm your current paid RTP request |
 | `/dyrtp cancel` | Reject your pending confirmation |
@@ -88,14 +89,14 @@ Measured with DyRTP 1.4.0 on Paper 26.1.2 with one non-OP client: DyRTP had the 
 | `/dyrtp admin language <auto/en/tr/de/es/ru>` | Configure the global language |
 | `/dyrtp admin reload` | Validate and reload settings and messages |
 | `/dyrtp admin portal <pos1/pos2/create/delete/list>` | Manage RTP portal regions |
-| `/dyrtp admin test [world]` | Run one search and report its time and attempts |
+| `/dyrtp admin test [world]` | Run one search and report its time, attempts, chunk loads and waiting time |
 | `/dyrtp admin status` | Show ready spots, remembered unsafe chunks and protection hooks |
 
-`/dyr`, `/rtp`, `/randomtp`, `/wild`, `/wildtp`, `/rastgeletp`, `/rastgeleteleport`, `/forcertp` and `/rtpforce` remain accepted. Existing English, Turkish and ASCII spellings remain accepted when typed manually, including `yonetim`. Help and TAB show the effective language, with the administration branch consistently named `admin`. Player names and other data arguments are never translated. Administrative settings and force commands work from the console; self-RTP and personal language changes require a player.
+`/dyr`, `/rtp`, `/randomtp`, `/wild`, `/wildtp`, `/forcertp`, `/rtpforce` and the Turkish aliases remain accepted. Existing English, Turkish and ASCII spellings remain accepted when typed manually. Help and TAB show the effective language, with the administration branch consistently named `admin`. Player names and other data arguments are never translated. Administrative settings and force commands work from the console; self-RTP and personal language changes require a player.
 
-Legacy `/onayla`, `/confirm`, `/reddet` and `/cancel` registrations remain for compatibility. Other plugins can own those unqualified root commands. Use `/dyrtp confirm` or `/dyrtp cancel`; clickable buttons use `/dyrtp:dyrtp` and an expiring single-use request token, preventing an old button from approving a newer request or a DyClaim operation.
+Legacy `/confirm` and `/cancel` registrations and their Turkish forms remain for compatibility. Other plugins can own those unqualified root commands. Use `/dyrtp confirm` or `/dyrtp cancel`; clickable buttons use `/dyrtp:dyrtp` and an expiring single-use request token, preventing an old button from approving a newer request or a DyClaim operation.
 
-`/dyra <operation>` is equivalent to `/dyrtp admin <operation>`. In Turkish, `oto` selects automatic language; the older `otomatik` alias remains accepted.
+`/dyra <operation>` is equivalent to `/dyrtp admin <operation>`.
 
 ## Language and permissions
 
@@ -118,6 +119,7 @@ Global `language.default: en`, `tr`, `de`, `es` or `ru` overrides saved preferen
 | `dyrtp.stats` | true | See your own RTP count |
 | `dyrtp.stats.others` | op | See another player's RTP count |
 | `dyrtp.cooldown.<seconds>` | not set | Own cooldown; the lowest wins |
+| `dyrtp.warmup.<seconds>` | not set | Own warmup; the lowest wins, 0 teleports at once |
 | `dyrtp.price.<amount>` | not set | Own price; the lowest wins |
 | `dyrtp.radius.<blocks>` | not set | Own farthest distance; the highest wins |
 | `dyrtp.limit.<uses>` | not set | Own daily limit; the highest wins |
@@ -126,9 +128,9 @@ Permission checks use Bukkit's effective permission result, including explicit d
 
 ## Safety and operation lifecycle
 
-World profiles retain center, square/circle radius, world-border, Y-range, biome and redirect settings. Normal worlds and the End use the highest motion-blocking surface excluding leaves; the Nether retains its vertical scan for ground and headroom. End void, liquids, waterlogged blocks, configured hazardous blocks, leaf ground and obstructed headroom are rejected. The existing configurable headroom and surface policies remain available.
+World profiles retain center, square/circle radius, world-border, Y-range, biome and redirect settings. Normal worlds and the End use the highest motion-blocking surface excluding leaves; the Nether is scanned upwards from `min-y` to the bedrock roof for ground and headroom. End void, liquids, waterlogged blocks, configured and built-in hazardous blocks, leaf ground and obstructed headroom are rejected. The existing configurable headroom and surface policies remain available.
 
-Searches have configurable attempt, batch, time and server-wide concurrency limits. Defaults are 240 attempts, 32 cheap candidate checks per batch, 30 seconds and 16 concurrent searches. A loaded candidate chunk is checked at up to `columns-per-chunk` columns, and chunks of unsafe terrain are remembered for 10 minutes (`remember-unsafe-chunks`); claims, distances and players are always checked fresh. Each search waits for one candidate chunk load before requesting another, avoiding speculative generation. Loaded and rejected candidates still use the batch budget; rejected batches and failed loads continue on a later tick. Destination preloading retains its configured radius. `load-chunks: false` prevents generation of unloaded candidates. Bukkit world access, protection queries and teleport events execute on the server thread; supported async chunk loading only loads chunks. Already-started server chunk work cannot be undone, but late callbacks cannot apply a cancelled request.
+Searches have configurable attempt, batch, time and server-wide concurrency limits. Defaults are 240 attempts, 32 cheap candidate checks per batch, 30 seconds and 16 concurrent searches. A loaded candidate chunk is checked at up to `columns-per-chunk` columns (`nether-columns-per-chunk` in the Nether), and chunks whose planned columns were all unsafe terrain are remembered for 10 minutes (`remember-unsafe-chunks`); claims, distances and players are always checked fresh. Each search waits for one candidate chunk load before requesting another, avoiding speculative generation. Loaded and rejected candidates still use the batch budget; rejected batches and failed loads continue on a later tick, and a chunk that loaded asynchronously and failed the check is followed by the next one at once. Searches for ready spots have their own places next to the players' searches and load with normal priority. Destination preloading retains its configured radius. `load-chunks: false` prevents generation of unloaded candidates. Bukkit world access, protection queries and teleport events execute on the server thread; supported async chunk loading only loads chunks. Already-started server chunk work cannot be undone, but late callbacks cannot apply a cancelled request.
 
 A player has one active operation. Quit, death, external teleport/world change, reload and shutdown invalidate the relevant pending operation. Movement/damage cancellation applies during warmup according to the existing settings. Final validation uses fresh terrain and protection state after warmup and after supported teleport-event redirects; it rejects disabled worlds. Teleport failure or cancellation does not start cooldown or emit success. Successful teleport starts cooldown, preserving the original timing. Existing blindness is kept; cleanup only removes an effect matching DyRTP's own effect.
 
@@ -156,13 +158,13 @@ The existing Modrinth checker requests versions for the current Minecraft versio
 
 ## Build and verification
 
-Release listing: Minecraft 1.20.x through currently available 26.x releases on Bukkit, Spigot, Paper and Purpur. Compile target: Java 17 and Purpur/Bukkit API 1.20.4. Runtime Java requirements follow your Minecraft server version. The 1.1.0 checks exercised Purpur 1.20.4 build 2176 on Java 21 and Spigot 26.3 on Java 25; the listing is broader than the live matrix and does not establish verified compatibility with every Minecraft, Spigot, Purpur or protection-provider version.
+Release listing: Minecraft 1.20 to 26.4.1 on Bukkit, Spigot, Paper and Purpur, and Folia builds up to 26.3. Compile target: Java 17 and Purpur/Bukkit API 1.20.4. Runtime Java requirements follow your Minecraft server version. The 1.1.0 checks exercised Purpur 1.20.4 build 2176 on Java 21 and Spigot 26.3 on Java 25; the listing is broader than the live matrix and does not establish verified compatibility with every Minecraft, Spigot, Purpur or protection-provider version.
 
 ```text
 gradle clean build
 ```
 
-Use Gradle 9.1 with Java 25, or a Gradle/JDK combination supporting the Java 17 source target. The JAR is `build/libs/DyRTP-1.5.0.jar`. JUnit/Mockito tests are test dependencies only. See [verification record](docs/verification.md) for automated versus actual server coverage and limitations, and [changelog](CHANGELOG.md) for changes from the last stable 1.0.0 release.
+Use Gradle 9.1 with Java 25, or a Gradle/JDK combination supporting the Java 17 source target. The JAR is `build/libs/DyRTP-1.6.0.jar`. JUnit/Mockito tests are test dependencies only. See [verification record](docs/verification.md) for automated versus actual server coverage and limitations, and [changelog](CHANGELOG.md) for changes from the last stable 1.0.0 release.
 
 An isolated [BetterRTP comparison](docs/betterrtp-comparison.md) records common command-to-teleport measurements across five scenarios. Results vary by profile; they do not establish a universal performance or safety advantage.
 
@@ -173,7 +175,7 @@ DyRTP Source-Available License 1.0, the same terms as DyClaim: free to use and m
 ## Get started
 
 1. Stop the server and back up the current JAR and complete `plugins/DyRTP/` folder.
-2. Install `DyRTP-1.5.0.jar` and start the server to generate any missing defaults.
+2. Install `DyRTP-1.6.0.jar` and start the server to generate any missing defaults.
 3. Configure your worlds, safety checks and English/Turkish messages.
 4. Run `/dyrtp admin reload` to apply valid settings.
 

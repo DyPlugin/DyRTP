@@ -33,6 +33,7 @@ public class DyRTP extends JavaPlugin {
     private dev.dyrtp.portal.PortalStore portals;
     private ModrinthUpdateChecker updateChecker;
     private Object placeholders;
+    private dev.dyrtp.menu.RtpMenu menu;
     private dev.dyrtp.lib.bstats.bukkit.Metrics metrics;
     /** bStats plugin id for DyRTP (https://bstats.org). */
     static final int BSTATS_ID = 34913;
@@ -90,6 +91,9 @@ public class DyRTP extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(playerEventListener, this);
         getServer().getPluginManager().registerEvents(new dev.dyrtp.listener.SignPortalListener(this, rtpService, messages, portals), this);
+        this.menu = new dev.dyrtp.menu.RtpMenu(this, messages, rtpService);
+        command.setMenu(menu);
+        getServer().getPluginManager().registerEvents(menu, this);
         startPlaceholders();
         startMetrics();
         // Worlds are loaded by now; fill the ready-spot queue in the background.
@@ -101,6 +105,7 @@ public class DyRTP extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (menu != null) menu.closeAll();
         if (rtpService != null) {
             rtpService.cancelAll();
         }
@@ -334,6 +339,7 @@ public class DyRTP extends JavaPlugin {
         return text.replace("Otomatik", "Oto").replace("otomatik", "oto")
                 .replace("<auto|en|tr>", "<auto|en|tr|de|es|ru>").replace("<oto|en|tr>", "<oto|en|tr|de|es|ru>")
                 .replace("<en|tr|auto>", "<en|tr|de|es|ru|auto>").replace("<en|tr|oto>", "<en|tr|de|es|ru|oto>")
-                .replace("&ftr&c.", "&ftr&7, &fde&7, &fes&7, &fru&c.");
+                .replace("&ftr&c.", "&ftr&7, &fde&7, &fes&7, &fru&c.")
+                .replace("/dyrtp grup katil&7", "/dyrtp grup katıl&7");
     }
 }

@@ -62,6 +62,7 @@ general:
     - "&8&m--------------------------------"
   help-header-v2: "&8&m        &r &a&lDyRTP &8• &7Rastgele ışınlanma &8&m        "
   help-info: "&a/dyrtp bilgi &7- /rtp'nin seni nereye göndereceğini, ücretini ve bekleme süreni gör"
+  help-menu: "&a/dyrtp menü &7- Kullanabileceğin tüm RTP seçeneklerini bir pencerede aç"
   help-footer: "&8» &7Tüm seçenekler için &f/rtp &7yazıp &fTAB&7'a bas."
 admin:
   global-language-changed: "{prefix} &aSunucu dil modu &f{language}&a olarak ayarlandı."
@@ -69,6 +70,7 @@ admin:
   test-started: "{prefix} &f{world} &7dünyasında bir arama deneniyor..."
   test-found: "{prefix} &f{world} &adünyasında güvenli yer bulundu: X: &f{x} &aY: &f{y} &aZ: &f{z}&a, &f{attempts}&a denemede, &f{ms} ms&a sürdü."
   test-failed: "{prefix} &f{world} &cdünyasında &f{attempts}&c denemede güvenli yer bulunamadı (&f{ms} ms&c)."
+  test-timing: "{prefix} &7Yüklenen chunk: &f{loads}&7. Chunk bekleme: &f{wait} ms&7. Blok kontrolü: &f{check} ms&7."
   help:
     - "&8&m----------&r &aDyRTP &fYönetim &8&m----------"
     - "&a/dyrtp admin ekonomi <aç|kapat> &7- Ücretli ışınlanmayı açar veya kapatır"
@@ -224,7 +226,7 @@ group:
   usage: "{prefix} &7Oyuncuları &f/dyrtp grup <oyuncu>&7 ile davet et. Kabul edenler sonraki &f/rtp&7 ile seninle gelir."
   invited: "{prefix} &f{player}&a adlı oyuncuya davet gönderildi."
   invite: "{prefix} &f{leader} &7seni sonraki RTP'sine birlikte gelmeye davet ediyor."
-  invite-plain: "{prefix} &7Kabul etmek için &f/dyrtp grup katil&7, reddetmek için &f/dyrtp grup reddet&7."
+  invite-plain: "{prefix} &7Kabul etmek için &f/dyrtp grup katıl&7, reddetmek için &f/dyrtp grup reddet&7."
   join-button: "&a&l[Katıl]"
   decline-button: "&c&l[Reddet]"
   joined: "{prefix} &f{leader}&a adlı oyuncunun grubuna katıldın. Yakınında kal; sonraki RTP'sinde birlikte gideceksiniz."
@@ -308,3 +310,11 @@ info:
   daily: "&8» &7Bugün kalan hak: &f{left}&7/&f{limit}"
   back: "&8» &7Geri dönüş: &aaçık &8(&f/rtp geri&8)"
   footer: "&8&m                                        "
+menu:
+  disabled: "{prefix} &cRTP menüsü bu sunucuda kapalı."
+  title: "&2Rastgele ışınlanma"
+  random: "&aRastgele ışınlan"
+  near: "&aYakına"
+  far: "&aUzağa"
+  back: "&eÖnceki yerine dön"
+  world: "&aDünya: &f{world}"
